@@ -1,0 +1,8 @@
+# built by the workflow and deployed to Pages; never committed
+site/data.json
+site/data.enc
+site/status.json
+# local only
+.secrets/
+holdings.json
+__pycache__/

@@ -1,0 +1,59 @@
+name: Build tracker
+
+on:
+  schedule:
+    # Times are UTC. 00:15 IST: after AMFI publishes the day's NAVs (by ~23:00 IST).
+    - cron: "45 18 * * *"
+    # 10:30 IST: picks up RBI's money market release (TREPS) and any late NAVs.
+    - cron: "0 5 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["site/index.html", "tracker/**", "events.json", "holdings.example.json", ".github/workflows/**"]
+
+permissions:
+  contents: write   # commit the growing NAV and market history in data/
+  pages: write
+  id-token: write
+
+concurrency:
+  group: tracker-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: pip install -r requirements.txt
+
+      - name: Collect data and build
+        env:
+          # Holdings live only in this secret. If it is empty, the sample portfolio is used.
+          HOLDINGS_JSON: ${{ secrets.HOLDINGS_JSON }}
+          DASHBOARD_PASSPHRASE: ${{ secrets.DASHBOARD_PASSPHRASE }}
+        run: python tracker/build.py
+
+      - name: Save history
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/
+          git diff --cached --quiet || git commit -m "Data update $(date -u +%Y-%m-%dT%H:%MZ)"
+          git pull --rebase --quiet && git push --quiet || echo "push skipped"
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4

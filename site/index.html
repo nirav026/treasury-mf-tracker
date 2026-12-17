@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Treasury MF Tracker</title>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f6f7f9; --surface-1: #ffffff; --line: #e3e6ea; --grid: #eef0f3;
+  --text-primary: #191919; --text-secondary: #666666;
+  --series-1: #257de0; --pos: #257de0; --neg: #ec4647; --mid: #efefef;
+  --good: #0aac23; --warning: #fbb315; --serious: #f18a59; --critical: #dc3c3d;
+  --good-text: #006c10; --bad-text: #b3261e;
+  --accent-bg: #eef5fd;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #111111; --surface-1: #191919; --line: #2e2e2e; --grid: #262626;
+    --text-primary: #efefef; --text-secondary: #9c9c9c;
+    --series-1: #338ced; --pos: #338ced; --neg: #eb6263; --mid: #383838;
+    --good-text: #5fd472; --bad-text: #ff8a80; --accent-bg: #1a2635;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+       background: var(--bg); color: var(--text-primary); }
+header { background: var(--surface-1); border-bottom: 1px solid var(--line); padding: 14px 18px; }
+header h1 { margin: 0; font-size: 18px; }
+header .sub { color: var(--text-secondary); font-size: 13px; }
+nav { position: sticky; top: 0; z-index: 5; background: var(--surface-1); border-bottom: 1px solid var(--line);
+      display: flex; gap: 4px; overflow-x: auto; padding: 6px 12px; }
+nav a { white-space: nowrap; text-decoration: none; color: var(--text-secondary); padding: 6px 10px; border-radius: 6px; font-size: 13px; }
+nav a:hover { background: var(--accent-bg); color: var(--text-primary); }
+main { max-width: 1180px; margin: 0 auto; padding: 16px 14px 60px; }
+section { background: var(--surface-1); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 16px; scroll-margin-top: 54px; }
+section h2 { margin: 0 0 4px; font-size: 16px; }
+section .why { color: var(--text-secondary); font-size: 12.5px; margin: 0 0 12px; }
+.banner { background: #fff4d6; color: #5c4400; border: 1px solid #f2d27a; border-radius: 8px; padding: 10px 12px; margin-bottom: 14px; }
+@media (prefers-color-scheme: dark) { .banner { background: #3a3014; color: #f5dc96; border-color: #6b5520; } }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.tile { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+.tile .k { color: var(--text-secondary); font-size: 12px; }
+.tile .v { font-size: 20px; font-weight: 600; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.tile .s { color: var(--text-secondary); font-size: 12px; }
+.pos { color: var(--good-text); } .neg { color: var(--bad-text); }
+ul.brief { margin: 0 0 12px; padding-left: 18px; } ul.brief li { margin: 3px 0; }
+.tbl { width: 100%; overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th, td { padding: 7px 8px; border-bottom: 1px solid var(--grid); text-align: right; white-space: nowrap; }
+th { font-size: 12px; color: var(--text-secondary); font-weight: 600; background: var(--surface-1); }
+th:first-child, td:first-child { text-align: left; position: sticky; left: 0; background: var(--surface-1); }
+td.l, th.l { text-align: left; }
+tr.total td { font-weight: 600; border-top: 2px solid var(--line); }
+.muted { color: var(--text-secondary); font-size: 12px; }
+.alert { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); margin-bottom: 6px; }
+.alert .badge { flex: none; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 10px; color: #191919; }
+.badge.red { background: var(--critical); color: #fff; } .badge.amber { background: var(--warning); } .badge.info { background: var(--mid); color: var(--text-primary); }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+.card { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+.card h3 { margin: 0 0 6px; font-size: 14px; }
+.chip { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 10px; background: var(--accent-bg); margin-right: 4px; }
+.news a { color: var(--text-primary); text-decoration: none; } .news a:hover { text-decoration: underline; }
+.news li { margin: 6px 0; } .news ul { padding-left: 18px; margin: 0; }
+svg text { fill: var(--text-secondary); font-size: 11px; }
+.tip { position: fixed; pointer-events: none; background: var(--text-primary); color: var(--surface-1); font-size: 12px;
+       padding: 5px 8px; border-radius: 6px; display: none; z-index: 20; white-space: nowrap; }
+#gate { max-width: 380px; margin: 12vh auto; background: var(--surface-1); border: 1px solid var(--line); border-radius: 12px; padding: 24px; }
+#gate h1 { font-size: 18px; margin: 0 0 6px; }
+#gate input[type=password] { width: 100%; padding: 10px; font-size: 15px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text-primary); margin: 12px 0 8px; }
+button { padding: 9px 14px; border: 0; border-radius: 8px; background: var(--series-1); color: #fff; font-size: 14px; cursor: pointer; }
+button.link { background: none; color: var(--text-secondary); padding: 0; font-size: 12px; text-decoration: underline; }
+.err { color: var(--bad-text); font-size: 13px; min-height: 18px; }
+details summary { cursor: pointer; color: var(--text-secondary); font-size: 12.5px; }
+</style>
+</head>
+<body>
+<div id="gate">
+  <h1>Treasury MF Tracker</h1>
+  <div class="muted" id="gate-status">Portfolio data is encrypted. Enter the passphrase to open it.</div>
+  <form id="gate-form">
+    <input type="password" id="pw" autocomplete="current-password" placeholder="Passphrase" autofocus>
+    <label class="muted"><input type="checkbox" id="remember"> Remember on this device</label>
+    <div class="err" id="gate-err"></div>
+    <button type="submit">Open</button>
+  </form>
+</div>
+<div id="app" hidden></div>
+<div class="tip" id="tip"></div>
+
+<script>
+"use strict";
+// ---------------------------------------------------------------- unlock
+const KEY = "tmf-passphrase";
+const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function decrypt(env, pw) {
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveKey"]);
+  const key = await crypto.subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt: b64(env.salt), iterations: env.iter },
+    base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+  const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(env.iv) }, key, b64(env.ct));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+async function load(pw) {
+  const r = await fetch("data.enc?t=" + Date.now());
+  if (!r.ok) {  // local testing: plain file
+    const p = await fetch("data.json?t=" + Date.now());
+    if (p.ok) return p.json();
+    throw new Error("No data published yet.");
+  }
+  return decrypt(await r.json(), pw);
+}
+async function open(pw, remember) {
+  const err = document.getElementById("gate-err");
+  err.textContent = "";
+  try {
+    const data = await load(pw);
+    if (remember) localStorage.setItem(KEY, pw);
+    document.getElementById("gate").hidden = true;
+    render(data);
+  } catch (e) {
+    localStorage.removeItem(KEY);
+    err.textContent = e.name === "OperationError" ? "Wrong passphrase." : e.message;
+  }
+}
+document.getElementById("gate-form").addEventListener("submit", e => {
+  e.preventDefault();
+  open(document.getElementById("pw").value, document.getElementById("remember").checked);
+});
+fetch("status.json?t=" + Date.now()).then(r => r.ok ? r.json() : null).then(s => {
+  if (s) document.getElementById("gate-status").textContent =
+    `Data as of ${fmtDate(s.asof)}, updated ${fmtTime(s.generated)}. Enter the passphrase to open it.`;
+}).catch(() => {});
+const saved = localStorage.getItem(KEY);
+if (saved) open(saved, true);
+
+// --------------------------------------------------------------- format
+const inr0 = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 });
+function rs(v, sign = false) {
+  if (v === null || v === undefined || isNaN(v)) return "–";
+  const s = sign ? (v > 0 ? "+" : v < 0 ? "−" : "") : (v < 0 ? "−" : "");
+  return s + "₹" + inr0.format(Math.abs(v));
+}
+function rsShort(v, sign = false) {
+  if (v === null || v === undefined || isNaN(v)) return "–";
+  const a = Math.abs(v), s = sign ? (v > 0 ? "+" : v < 0 ? "−" : "") : (v < 0 ? "−" : "");
+  if (a >= 1e7) return s + "₹" + (a / 1e7).toFixed(2) + " Cr";
+  if (a >= 1e5) return s + "₹" + (a / 1e5).toFixed(2) + " L";
+  return s + "₹" + inr0.format(a);
+}
+const pct = (v, d = 2, sign = false) => v === null || v === undefined || isNaN(v) ? "–" :
+  (sign && v > 0 ? "+" : "") + (v * 100).toFixed(d) + "%";
+const bps = (v, sign = true) => v === null || v === undefined || isNaN(v) ? "–" : (sign && v > 0 ? "+" : "") + Math.round(v) + " bps";
+const cls = v => v > 0 ? "pos" : v < 0 ? "neg" : "";
+function fmtDate(s) { if (!s) return "–"; const d = new Date(s + (s.length === 10 ? "T00:00:00" : "")); return d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }); }
+function fmtTime(s) { return new Date(s).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); }
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+// --------------------------------------------------------------- tooltip
+const tip = document.getElementById("tip");
+function showTip(e, html) { tip.innerHTML = html; tip.style.display = "block";
+  const x = Math.min(e.clientX + 12, window.innerWidth - tip.offsetWidth - 8);
+  tip.style.left = x + "px"; tip.style.top = (e.clientY + 14) + "px"; }
+function hideTip() { tip.style.display = "none"; }
+document.addEventListener("scroll", hideTip, { passive: true });
+
+// ------------------------------------------------------------ mini charts
+// Single-series line with crosshair tooltip. One series => no legend.
+function sparkline(id, points, unit = "%", digits = 2) {
+  const el = document.getElementById(id);
+  if (!el || points.length < 2) { if (el) el.innerHTML = '<div class="muted">History builds up as the daily job runs.</div>'; return; }
+  const W = 300, H = 70, P = 4;
+  const vs = points.map(p => p[1]), lo = Math.min(...vs), hi = Math.max(...vs), span = hi - lo || 1;
+  const x = i => P + i * (W - 2 * P) / (points.length - 1), y = v => H - 14 - (v - lo) / span * (H - 26);
+  const d = points.map((p, i) => (i ? "L" : "M") + x(i).toFixed(1) + " " + y(p[1]).toFixed(1)).join("");
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" preserveAspectRatio="none" role="img" aria-label="trend">
+    <path d="${d}" fill="none" stroke="var(--series-1)" stroke-width="2" vector-effect="non-scaling-stroke"/>
+    <line class="xh" x1="0" x2="0" y1="0" y2="${H - 12}" stroke="var(--text-secondary)" stroke-width="1" vector-effect="non-scaling-stroke" visibility="hidden"/>
+    <circle class="dot" r="4" fill="var(--series-1)" stroke="var(--surface-1)" stroke-width="2" visibility="hidden"/>
+    <rect x="0" y="0" width="${W}" height="${H}" fill="transparent"/></svg>
+    <div class="muted" style="display:flex;justify-content:space-between"><span>${fmtDate(points[0][0])}</span><span>${fmtDate(points.at(-1)[0])}</span></div>`;
+  const svg = el.querySelector("svg"), xh = svg.querySelector(".xh"), dot = svg.querySelector(".dot");
+  svg.addEventListener("mousemove", e => {
+    const r = svg.getBoundingClientRect(), i = Math.round((e.clientX - r.left) / r.width * (points.length - 1));
+    const p = points[Math.max(0, Math.min(points.length - 1, i))], xi = x(points.indexOf(p));
+    xh.setAttribute("x1", xi); xh.setAttribute("x2", xi); xh.setAttribute("visibility", "visible");
+    dot.setAttribute("cx", xi); dot.setAttribute("cy", y(p[1])); dot.setAttribute("visibility", "visible");
+    showTip(e, `${fmtDate(p[0])}: <b>${p[1].toFixed(digits)}${unit}</b>`);
+  });
+  svg.addEventListener("mouseleave", () => { hideTip(); xh.setAttribute("visibility", "hidden"); dot.setAttribute("visibility", "hidden"); });
+}
+// Diverging bars around zero: blue = above median, red = below.
+function gapBars(id, rows) {
+  const el = document.getElementById(id);
+  if (!el || !rows.length) return;
+  const W = 260, H = 64, n = rows.length, bw = (W - 4) / n - 2;
+  const m = Math.max(...rows.map(r => Math.abs(r.gap_bps_ann)), 1), mid = H / 2;
+  const bars = rows.map((r, i) => {
+    const h = Math.max(1.5, Math.abs(r.gap_bps_ann) / m * (H / 2 - 3)), up = r.gap_bps_ann >= 0;
+    return `<rect data-i="${i}" x="${2 + i * (bw + 2)}" y="${up ? mid - h : mid}" width="${bw}" height="${h}" rx="2"
+      fill="${up ? "var(--pos)" : "var(--neg)"}"/>`;
+  }).join("");
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="weekly gap vs category median">
+    <line x1="0" x2="${W}" y1="${mid}" y2="${mid}" stroke="var(--line)"/>${bars}</svg>`;
+  el.querySelectorAll("rect").forEach(b => {
+    b.addEventListener("mousemove", e => { const r = rows[+b.dataset.i];
+      showTip(e, `Week to ${fmtDate(r.week_end)}: <b>${bps(r.gap_bps_ann)}</b> a year vs median`); });
+    b.addEventListener("mouseleave", hideTip);
+  });
+}
+
+// ---------------------------------------------------------------- render
+function render(D) {
+  const app = document.getElementById("app");
+  const funds = D.funds, book = D.book, M = D.market;
+  const nav = [["today", "Today"], ["alerts", "Alerts"], ["market", "Market drivers"], ["bench", "Vs category"],
+               ["peers", "Peer ranking"], ["duration", "Duration check"], ["scen", "Rate scenarios"],
+               ["arb", "Arbitrage vs liquid"], ["news", "Events & news"], ["about", "Notes"]];
+  const md = (k, d = 2, unit = "%") => M[k] ? `${M[k].value.toFixed(d)}${unit}` : "–";
+  const mchg = k => M[k] && M[k].chg !== null && M[k].chg !== undefined ? bps(M[k].chg * 100) : "first reading";
+
+  let h = `<header><h1>${esc(D.portfolio_name)}</h1>
+    <div class="sub">NAVs as of ${fmtDate(D.asof)} · updated ${fmtTime(D.generated)} ·
+    <button class="link" id="lock">Lock</button></div></header>
+    <nav>${nav.map(([id, t]) => `<a href="#${id}">${t}</a>`).join("")}</nav><main>`;
+  if (D.sample) h += `<div class="banner"><b>Sample portfolio.</b> These are example holdings with illustrative YTM and duration figures, not your book. Add your real holdings to switch this off (see Notes).</div>`;
+
+  // ---- Today: brief + A1
+  const mv = book.moves;
+  h += `<section id="today"><h2>Today</h2><p class="why">Daily brief (D4) and rupee moves (A1). Moves assume units were unchanged over each period.</p>
+    <ul class="brief">${D.brief.map(l => `<li>${esc(l)}</li>`).join("")}</ul>
+    <div class="tiles">
+      <div class="tile"><div class="k">Book value</div><div class="v">${rsShort(book.mv)}</div><div class="s">${book.gain !== null ? "Gain on cost " + rsShort(book.gain, true) : ""}</div></div>
+      ${["1D", "1W", "1M", "FYTD"].map(k => `<div class="tile"><div class="k">${{ "1D": "Latest day", "1W": "Past week", "1M": "Past month", "FYTD": "Financial year to date" }[k]}</div>
+        <div class="v ${cls(mv[k])}">${rsShort(mv[k], true)}</div></div>`).join("")}
+      <div class="tile"><div class="k">Weighted YTM · duration</div><div class="v">${book.ytm_pct ? book.ytm_pct.toFixed(2) + "%" : "–"}</div><div class="s">${book.mod_duration_yrs.toFixed(2)} yrs modified duration</div></div>
+    </div>
+    <div class="tbl" style="margin-top:14px"><table><thead><tr><th>Fund</th><th>Category</th><th>Value</th><th>Weight</th>
+      <th>Latest day</th><th>Share of day</th><th>Week</th><th>Month</th><th>FYTD</th><th>NAV date</th></tr></thead><tbody>
+      ${funds.map(f => `<tr><td>${esc(f.name)}</td><td class="l">${esc(f.category)}</td><td>${rs(f.mv)}</td><td>${pct(f.weight, 1)}</td>
+        ${cell(f.moves["1D"])}<td>${f.moves["1D"] && f.moves["1D"].share !== null ? pct(f.moves["1D"].share, 0) : "–"}</td>
+        ${cell(f.moves["1W"])}${cell(f.moves["1M"])}${cell(f.moves["FYTD"])}<td>${fmtDate(f.nav_date)}</td></tr>`).join("")}
+      <tr class="total"><td>Book</td><td></td><td>${rs(book.mv)}</td><td>100%</td><td class="${cls(mv["1D"])}">${rs(mv["1D"], true)}</td><td></td>
+        <td class="${cls(mv["1W"])}">${rs(mv["1W"], true)}</td><td class="${cls(mv["1M"])}">${rs(mv["1M"], true)}</td><td class="${cls(mv["FYTD"])}">${rs(mv["FYTD"], true)}</td><td></td></tr>
+    </tbody></table></div></section>`;
+  function cell(m) { return m ? `<td class="${cls(m.inr)}" title="${pct(m.pct, 3, true)} since ${fmtDate(m.from)}">${rs(m.inr, true)}</td>` : "<td>–</td>"; }
+
+  // ---- C1 alerts
+  const order = { red: 0, amber: 1, info: 2 };
+  const al = [...D.alerts].sort((a, b) => order[a.level] - order[b.level]);
+  h += `<section id="alerts"><h2>Alerts</h2><p class="why">Unusual moves and warning signs (C1): any fall in a liquid, overnight or money market NAV; a day more than 3 standard deviations from normal; a gap to the category median beyond your limit; bottom quartile; 4+ weeks below median; stale data.</p>
+    ${al.length ? al.map(a => `<div class="alert"><span class="badge ${a.level}">${{ red: "● Red", amber: "▲ Amber", info: "i Info" }[a.level]}</span>
+      <div><b>${esc(a.fund)}</b>: ${esc(a.text)}</div></div>`).join("") : `<div class="alert"><span class="badge info" style="background:var(--good);color:#fff">✓ Clear</span><div>No alerts today.</div></div>`}
+    </section>`;
+
+  // ---- B2a market drivers
+  const ev = D.events;
+  const asof = D.asof;
+  const sameDay = D.headlines.filter(x => x.time.slice(0, 10) >= shiftDate(asof, -1) && x.time.slice(0, 10) <= shiftDate(asof, 1));
+  h += `<section id="market"><h2>Market drivers</h2><p class="why">What the market did around the latest NAV day (B2a), shown beside each fund's move. Automatic tagging of drivers comes in V2.</p>
+    <div class="tiles">
+      <div class="tile"><div class="k">10-year G-sec yield</div><div class="v">${md("y10")}</div><div class="s">${mchg("y10")} · ${M.y10 ? fmtDate(M.y10.date) : ""}</div></div>
+      <div class="tile"><div class="k">Overnight TREPS</div><div class="v">${md("treps")}</div><div class="s">${mchg("treps")} · ${M.treps ? fmtDate(M.treps.date) : ""}${M.treps_minus_repo_bps !== undefined ? " · " + bps(M.treps_minus_repo_bps) + " vs repo" : ""}</div></div>
+      <div class="tile"><div class="k">RBI repo rate</div><div class="v">${md("repo")}</div><div class="s">${M.repo ? fmtDate(M.repo.date) : ""}</div></div>
+      <div class="tile"><div class="k">3-month T-bill (FBIL)</div><div class="v">${md("tbill_3m")}</div><div class="s">${mchg("tbill_3m")} · as of ${M.tbill_3m ? fmtDate(M.tbill_3m.date) : "–"}</div></div>
+      <div class="tile"><div class="k">12-month T-bill (FBIL)</div><div class="v">${md("tbill_12m")}</div><div class="s">${mchg("tbill_12m")} · as of ${M.tbill_12m ? fmtDate(M.tbill_12m.date) : "–"}</div></div>
+      <div class="tile"><div class="k">Nifty near-month futures premium</div><div class="v">${md("fut_ann_premium_pct")}</div><div class="s">a year · ${M.fut_premium_pct ? M.fut_premium_pct.value.toFixed(2) + "% over " + M.fut_days.value + " days" : ""}${M.fut_expiry ? " · expiry " + fmtDate(M.fut_expiry) : ""}</div></div>
+    </div>
+    <div class="grid2" style="margin-top:12px">
+      <div class="card"><h3>10-year G-sec yield</h3><div id="sp-y10"></div></div>
+      <div class="card"><h3>Overnight TREPS</h3><div id="sp-treps"></div></div>
+      <div class="card"><h3>Futures premium (annualised)</h3><div id="sp-fut"></div></div>
+    </div>
+    <h3 style="font-size:14px;margin:16px 0 6px">Each fund's latest move, with the market beside it</h3>
+    <div class="tbl"><table><thead><tr><th>Fund</th><th>Move</th><th>Rate that drives it</th><th>Rate change</th><th>Duration effect (est.)</th></tr></thead><tbody>
+    ${funds.map(f => { const b = f.b1.periods["1D"], ref = f.b1.ref; const m1 = f.moves["1D"];
+      return `<tr><td>${esc(f.name)}</td><td class="${cls(m1 && m1.inr)}">${m1 ? rs(m1.inr, true) : "–"}</td>
+      <td class="l">${ref ? { y10: "10-year G-sec", treps: "TREPS", tbill_3m: "3-month T-bill" }[ref] : (f.category.includes("Arbitrage") ? "Futures premium" : "–")}</td>
+      <td>${b && b.dy_bps !== null ? bps(b.dy_bps) : (ref ? "no change recorded yet" : (M.fut_ann_premium_pct ? mchg("fut_ann_premium_pct") : "–"))}</td>
+      <td class="${cls(b && b.inr_duration)}">${b && b.dy_bps !== null ? rs(b.inr_duration, true) : "–"}</td></tr>`; }).join("")}
+    </tbody></table></div>
+    <div class="grid2" style="margin-top:14px">
+      <div class="card"><h3>Events around this date</h3>${eventsList(ev.filter(e => e.date <= shiftDate(asof, 1)).slice(-4), true)}</div>
+      <div class="card news"><h3>Headlines around this date</h3>${headlineList(sameDay.slice(0, 8))}</div>
+    </div></section>`;
+
+  // ---- A2 vs category median
+  h += `<section id="bench"><h2>Versus category median</h2><p class="why">Benchmark scorecard (A2). Free daily benchmark index (TRI) data isn't available, so V1 compares each fund with the median of its SEBI category (same plan type). Gaps up to 3 months are annualised.</p>
+    <div class="tbl"><table><thead><tr><th>Fund</th><th>Period</th><th>Fund</th><th>Category median</th><th>Gap</th><th>Gap in ₹</th></tr></thead><tbody>
+    ${funds.map(f => ["1D", "1W", "1M", "3M", "1Y"].filter(k => f.peers[k]).map((k, i) => { const p = f.peers[k];
+      const gap = p.fund !== null ? (p.fund - p.median) * 1e4 : null, gapInr = p.fund_abs !== null ? (p.fund_abs - p.median_abs) * f.mv / (1 + p.fund_abs) : null;
+      return `<tr><td>${i ? "" : esc(f.name)}</td><td class="l">${k}${p.basis === "ann" ? " (a year)" : ""}</td><td>${pct(p.fund)}</td><td>${pct(p.median)}</td>
+        <td class="${cls(gap)}">${bps(gap)}</td><td class="${cls(gapInr)}">${rs(gapInr, true)}</td></tr>`; }).join("")).join("")}
+    </tbody></table></div>
+    <h3 style="font-size:14px;margin:16px 0 6px">Weekly gap to median, last 12 weeks</h3>
+    <div class="grid2">${funds.map((f, i) => `<div class="card"><h3>${esc(f.name)}</h3>
+      <div class="muted">${f.weeks_below ? `Below median ${f.weeks_below} week${f.weeks_below > 1 ? "s" : ""} in a row` : "Above median in the latest week"}</div>
+      <div id="gb-${i}" style="margin-top:6px"></div><div class="muted">Blue above median, red below; hover for values.</div></div>`).join("")}</div>
+    </section>`;
+
+  // ---- C2a peer ranking
+  h += `<section id="peers"><h2>Peer ranking</h2><p class="why">Rank among every scheme in the same SEBI category and plan type, from AMFI's daily NAV file (C2a). Rank 1 is best. The arrow compares with the rank a week ago.</p>
+    <div class="tbl"><table><thead><tr><th>Fund</th><th>Peers</th>${["1W", "1M", "3M", "1Y"].map(k => `<th>${k} rank</th>`).join("")}<th class="l">Top 3 over 1 month</th></tr></thead><tbody>
+    ${funds.map(f => `<tr><td>${esc(f.name)}</td><td>${f.peer_count}</td>${["1W", "1M", "3M", "1Y"].map(k => { const p = f.peers[k];
+      if (!p || !p.rank) return "<td>–</td>"; const prev = p.rank_1w_ago, arrow = prev ? (p.rank < prev ? ` <span class="pos">▲${prev - p.rank}</span>` : p.rank > prev ? ` <span class="neg">▼${p.rank - prev}</span>` : "") : "";
+      return `<td title="Quartile ${p.quartile}">${p.rank} / ${p.count}${arrow}</td>`; }).join("")}
+      <td class="l">${f.peers["1M"] ? f.peers["1M"].top.map(t => `${esc(t.name)} <span class="muted">${pct(t.value)}</span>`).join("<br>") : "–"}</td></tr>`).join("")}
+    </tbody></table></div></section>`;
+
+  // ---- B1 duration breakdown
+  h += `<section id="duration"><h2>Duration check</h2><p class="why">Return split into carry (YTM after expenses, from your factsheet inputs), the expected price effect of rate changes (−duration × yield change) and what's left over (B1). A large leftover means the fund did something its YTM and duration don't explain. Rate history builds up from the first run.</p>
+    <div class="tbl"><table><thead><tr><th>Fund</th><th>Period</th><th>Actual</th><th>Carry</th><th>Rate change</th><th>Duration effect</th><th>Unexplained</th><th>YTM · duration</th></tr></thead><tbody>
+    ${funds.map(f => { const ps = f.b1.periods; const ks = Object.keys(ps);
+      if (!ks.length) return `<tr><td>${esc(f.name)}</td><td colspan="7" class="l muted">${f.category.includes("Arbitrage") ? "Not applicable: arbitrage returns come from the futures premium, not duration." : "Add YTM and duration to the holdings file to enable this."}</td></tr>`;
+      return ks.map((k, i) => { const b = ps[k]; return `<tr><td>${i ? "" : esc(f.name)}</td><td class="l">${k}</td>
+        <td class="${cls(b.inr_actual)}">${rs(b.inr_actual, true)}</td><td>${rs(b.inr_carry, true)}</td><td>${b.dy_bps === null ? "–" : bps(b.dy_bps)}</td>
+        <td class="${cls(b.inr_duration)}">${rs(b.inr_duration, true)}</td><td class="${cls(b.inr_residual)}">${rs(b.inr_residual, true)}</td>
+        <td class="muted">${i ? "" : `${f.ytm_pct}% · ${f.mod_duration_yrs} yrs${f.factsheet_date ? " (" + fmtDate(f.factsheet_date) + ")" : ""}`}</td></tr>`; }).join(""); }).join("")}
+    </tbody></table></div></section>`;
+
+  // ---- D2 scenarios
+  const sk = ["-100", "-50", "-25", "25", "50", "100"];
+  h += `<section id="scen"><h2>Rate scenarios</h2><p class="why">Estimated change in value if yields move instantly across the curve (D2): −modified duration × change × value. It ignores carry and assumes a parallel shift.</p>
+    <div class="tbl"><table><thead><tr><th>Fund</th><th>Duration</th>${sk.map(k => `<th>${+k > 0 ? "+" : ""}${k} bps</th>`).join("")}</tr></thead><tbody>
+    ${funds.map(f => `<tr><td>${esc(f.name)}</td><td>${f.mod_duration_yrs ?? "–"}</td>${sk.map(k => `<td class="${cls(f.scenarios[k])}">${rs(f.scenarios[k], true)}</td>`).join("")}</tr>`).join("")}
+    <tr class="total"><td>Book</td><td>${book.mod_duration_yrs.toFixed(2)}</td>${sk.map(k => `<td class="${cls(book.scenarios[k])}">${rs(book.scenarios[k], true)}</td>`).join("")}</tr>
+    </tbody></table></div></section>`;
+
+  // ---- D3 arbitrage vs liquid
+  const A = D.arbitrage_vs_liquid;
+  h += `<section id="arb"><h2>Arbitrage vs liquid</h2><p class="why">Category medians (direct plans), annualised, before and after tax (D3). Tax rates used: debt ${A.debt_tax_pct.toFixed(2)}%, arbitrage short-term gains ${A.arb_tax_pct.toFixed(2)}%; set your own in the holdings file. Today's Nifty futures premium is ${M.fut_ann_premium_pct ? M.fut_ann_premium_pct.value.toFixed(2) + "% a year" : "unavailable"}, a rough guide to what arbitrage funds can earn next.</p>
+    <div class="tbl"><table><thead><tr><th>Window</th><th>Liquid</th><th>Arbitrage</th><th>Liquid after tax</th><th>Arbitrage after tax</th><th>Advantage after tax</th></tr></thead><tbody>
+    ${A.windows.map(w => { const adv = (w.arb_post_tax - w.liquid_post_tax) * 1e4; return `<tr><td>${w.days === 28 ? "4 weeks" : "3 months"}</td><td>${pct(w.liquid_ann)}</td><td>${pct(w.arb_ann)}</td>
+      <td>${pct(w.liquid_post_tax)}</td><td>${pct(w.arb_post_tax)}</td><td class="${cls(adv)}">${bps(adv)} ${adv >= 0 ? "to arbitrage" : "to liquid"}</td></tr>`; }).join("")}
+    </tbody></table></div></section>`;
+
+  // ---- events & news
+  h += `<section id="news"><h2>Events &amp; news</h2><p class="why">Scheduled events from the events calendar (past 10 days and next 45) and headlines from Google News, tagged by topic.</p>
+    <div class="grid2"><div class="card"><h3>Calendar</h3>${eventsList(ev, false)}</div>
+    <div class="card news"><h3>Latest headlines</h3>${headlineList(D.headlines.slice(0, 25))}</div></div></section>`;
+
+  // ---- notes
+  h += `<section id="about"><h2>Notes</h2>
+    <ul class="muted">
+      <li>NAVs: AMFI daily NAV file and NAV history. Peers: every scheme AMFI lists in the same SEBI category and plan type.</li>
+      <li>10-year G-sec: CNBC's public quote feed (unofficial). T-bills: FBIL benchmarks, published on FBIL's free site a few days late. TREPS and repo: RBI. Futures: NSE F&amp;O bhavcopy. Headlines: Google News.</li>
+      <li>YTM, duration and expense ratio are entered by hand from monthly factsheets; update them each month.</li>
+      <li>Holdings live only in an encrypted GitHub secret; this page decrypts them in your browser.</li>
+    </ul>
+    ${D.warnings.length ? `<details><summary>${D.warnings.length} data warning(s) in this run</summary><ul class="muted">${D.warnings.map(w => `<li>${esc(w)}</li>`).join("")}</ul></details>` : `<div class="muted">All data sources responded in this run.</div>`}
+    </section></main>`;
+
+  app.innerHTML = h; app.hidden = false;
+  document.getElementById("lock").onclick = () => { localStorage.removeItem(KEY); location.reload(); };
+  sparkline("sp-y10", (M.y10 || {}).history || []);
+  sparkline("sp-treps", (M.treps || {}).history || []);
+  sparkline("sp-fut", (M.fut_ann_premium_pct || {}).history || []);
+  funds.forEach((f, i) => gapBars("gb-" + i, f.weekly_gaps || []));
+}
+function shiftDate(s, n) { const d = new Date(s + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+function eventsList(ev, compact) {
+  if (!ev.length) return '<div class="muted">Nothing scheduled in this window.</div>';
+  return `<table><tbody>${ev.map(e => `<tr><td class="l">${fmtDate(e.date)}</td><td class="l" style="white-space:normal">${esc(e.event)}
+    ${compact ? "" : `<div class="muted">${esc(e.country)} · ${esc(e.status || "")}${e.consensus ? " · consensus " + esc(e.consensus) : ""}${e.actual ? " · actual " + esc(e.actual) : ""}</div>`}</td></tr>`).join("")}</tbody></table>`;
+}
+function headlineList(hs) {
+  if (!hs.length) return '<div class="muted">No headlines collected for these dates.</div>';
+  return `<ul>${hs.map(x => `<li><a href="${esc(x.link)}" target="_blank" rel="noopener noreferrer">${esc(x.title)}</a>
+    <div class="muted">${esc(x.source)} · ${fmtTime(x.time)} ${x.tags.map(t => `<span class="chip">${esc(t)}</span>`).join("")}</div></li>`).join("")}</ul>`;
+}
+</script>
+</body>
+</html>

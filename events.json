@@ -1,0 +1,12 @@
+[
+  {"date": "2026-12-04", "event": "RBI MPC policy decision", "country": "India", "type": "RBI", "status": "held"},
+  {"date": "2026-12-09", "event": "US FOMC policy decision", "country": "US", "type": "Global", "status": "held"},
+  {"date": "2027-01-12", "event": "India CPI inflation (December)", "country": "India", "type": "Inflation", "status": "expected; confirm on MoSPI calendar"},
+  {"date": "2027-01-27", "event": "US FOMC policy decision", "country": "US", "type": "Global", "status": "scheduled"},
+  {"date": "2027-02-01", "event": "Union Budget 2027-28 (borrowing programme)", "country": "India", "type": "Fiscal", "status": "expected"},
+  {"date": "2027-02-05", "event": "RBI MPC policy decision", "country": "India", "type": "RBI", "status": "scheduled"},
+  {"date": "2027-02-12", "event": "India CPI inflation (January)", "country": "India", "type": "Inflation", "status": "expected; confirm on MoSPI calendar"},
+  {"date": "2027-03-12", "event": "India CPI inflation (February)", "country": "India", "type": "Inflation", "status": "expected; confirm on MoSPI calendar"},
+  {"date": "2027-03-17", "event": "US FOMC policy decision", "country": "US", "type": "Global", "status": "scheduled"},
+  {"date": "2027-03-31", "event": "Financial year end (advance tax outflows mid-March; liquidity tightness)", "country": "India", "type": "Liquidity", "status": "fixed"}
+]

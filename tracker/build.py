@@ -1,0 +1,614 @@
+"""Daily build for the Treasury MF Tracker (V1).
+
+1. Collect: AMFI NAVs (holdings and category peers), 10-year G-sec yield,
+   FBIL T-bill rates, RBI TREPS and repo rate, NSE Nifty futures spread,
+   headlines. Market data and NAVs are appended to data/*.csv so history
+   builds up run after run.
+2. Analyse: the V1 analytics from the Analytics Roadmap (A1, A2, C1, C2a,
+   B1, B2a, D2, D3, D4).
+3. Publish: everything about the portfolio goes into site/data.enc,
+   encrypted with the dashboard passphrase. Holdings never sit in the repo:
+   they come from the HOLDINGS_JSON secret (or the sample file).
+
+Run locally:  python tracker/build.py --plain   (also writes site/data.json)
+"""
+
+import argparse
+import base64
+import bisect
+import csv
+import datetime as dt
+import json
+import os
+import secrets
+import statistics
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import sources as S  # noqa: E402
+
+ROOT = Path(__file__).resolve().parent.parent
+DATA, SITE = ROOT / "data", ROOT / "site"
+NAV_CSV, SCHEMES_CSV = DATA / "nav.csv", DATA / "schemes.csv"
+MARKET_CSV, NEWS_JSON, META_JSON = DATA / "market.csv", DATA / "headlines.json", DATA / "meta.json"
+ALWAYS_TRACK = ["Debt Scheme - Liquid Fund", "Debt Scheme - Overnight Fund",
+                "Hybrid Scheme - Arbitrage Fund"]
+SHORT_CATS = ("Overnight", "Liquid", "Money Market")  # NAV should never fall
+PERIODS = [("1D", None), ("1W", 7), ("1M", 30), ("3M", 91), ("1Y", 365)]
+
+
+# ============================================================== helpers
+def is_growth(r):
+    s = (r["option"] + " " + (r["name"] if not r["option"] else "")).lower()
+    return "growth" in s and not any(k in s for k in ("idcw", "dividend", "bonus"))
+
+
+def is_direct(r):
+    return "direct" in (r["plan"] + " " + r["name"]).lower()
+
+
+def load_json(p, default):
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else default
+
+
+def today_ist():
+    return dt.datetime.now(S.IST).date()
+
+
+# ============================================================ NAV store
+class NavStore:
+    def __init__(self):
+        self.schemes: dict[int, dict] = {}
+        self.series: dict[int, dict] = {}
+        if SCHEMES_CSV.exists():
+            for r in csv.DictReader(SCHEMES_CSV.open(encoding="utf-8")):
+                r["code"] = int(r["code"]); r["direct"] = r["direct"] == "1"
+                self.schemes[r["code"]] = r
+        if NAV_CSV.exists():
+            for r in csv.DictReader(NAV_CSV.open(encoding="utf-8")):
+                self.series.setdefault(int(r["code"]), {})[dt.date.fromisoformat(r["date"])] = float(r["nav"])
+
+    def add(self, rows, cats, extra_codes=()):
+        n = 0
+        for r in rows:
+            keep = (r["cat"] in cats and is_growth(r)) or r["code"] in extra_codes
+            if not keep:
+                continue
+            self.schemes[r["code"]] = {"code": r["code"], "name": r["name"], "plan": r["plan"],
+                                       "option": r["option"], "cat": r["cat"], "direct": is_direct(r)}
+            self.series.setdefault(r["code"], {})[r["date"]] = r["nav"]
+            n += 1
+        return n
+
+    def save(self):
+        DATA.mkdir(exist_ok=True)
+        with SCHEMES_CSV.open("w", newline="", encoding="utf-8") as f:
+            w = csv.writer(f); w.writerow(["code", "name", "plan", "option", "cat", "direct"])
+            for c in sorted(self.schemes):
+                s = self.schemes[c]
+                w.writerow([c, s["name"], s["plan"], s["option"], s["cat"], "1" if s["direct"] else "0"])
+        cutoff = today_ist() - dt.timedelta(days=800)
+        with NAV_CSV.open("w", newline="", encoding="utf-8") as f:
+            w = csv.writer(f); w.writerow(["date", "code", "nav"])
+            for c in sorted(self.series):
+                for d in sorted(self.series[c]):
+                    if d >= cutoff:
+                        w.writerow([d.isoformat(), c, self.series[c][d]])
+        self._idx = {}
+
+    def sorted(self, code):
+        if not hasattr(self, "_idx"):
+            self._idx = {}
+        if code not in self._idx:
+            s = self.series.get(code, {})
+            ds = sorted(s)
+            self._idx[code] = (ds, [s[d] for d in ds])
+        return self._idx[code]
+
+    def on(self, code, d, max_gap=5):
+        """(date, nav) on or before d, provided it is within max_gap days."""
+        ds, vs = self.sorted(code)
+        i = bisect.bisect_right(ds, d) - 1
+        if i < 0 or (d - ds[i]).days > max_gap:
+            return None
+        return ds[i], vs[i]
+
+    def prev(self, code, d):
+        ds, vs = self.sorted(code)
+        i = bisect.bisect_left(ds, d) - 1
+        return (ds[i], vs[i]) if i >= 0 else None
+
+    def latest(self, code):
+        ds, vs = self.sorted(code)
+        return (ds[-1], vs[-1]) if ds else None
+
+
+def collect_navs(store, held_codes, meta):
+    today = today_ist()
+    latest = S.amfi_latest()
+    held_cats = {r["cat"] for r in latest if r["code"] in held_codes}
+    held_cats |= {store.schemes[c]["cat"] for c in held_codes if c in store.schemes}
+    cats = set(ALWAYS_TRACK) | held_cats
+    missing = [c for c in held_codes if c not in {r["code"] for r in latest}]
+    if missing:
+        S.warn(f"Scheme codes not in today's AMFI file: {missing}")
+    store.add(latest, cats, held_codes)
+
+    done = set(meta.get("backfilled_cats", []))
+    if not cats <= done:
+        print("Backfilling NAV history for", sorted(cats - done))
+        start = today - dt.timedelta(days=100)
+        while start < today:
+            end = min(start + dt.timedelta(days=9), today)
+            store.add(S.amfi_history(start, end), cats, held_codes)
+            start = end + dt.timedelta(days=1)
+        fy_start = dt.date(today.year if today.month >= 4 else today.year - 1, 3, 31)
+        for d in sorted({today - dt.timedelta(days=365), today - dt.timedelta(days=372),
+                         today - dt.timedelta(days=182), fy_start}):
+            # windows around the 1-year, 6-month and FY-start points
+            store.add(S.amfi_history(d - dt.timedelta(days=6), d), cats, held_codes)
+        meta["backfilled_cats"] = sorted(cats | done)
+    else:
+        # fill any gaps from missed runs
+        store.add(S.amfi_history(today - dt.timedelta(days=7), today), cats, held_codes)
+    store.save()
+    return cats
+
+
+# ========================================================= market store
+def load_market():
+    m: dict[str, dict] = {}
+    if MARKET_CSV.exists():
+        for r in csv.DictReader(MARKET_CSV.open(encoding="utf-8")):
+            m.setdefault(r["series"], {})[dt.date.fromisoformat(r["date"])] = r["value"]
+    return m
+
+
+def save_market(m):
+    with MARKET_CSV.open("w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f); w.writerow(["date", "series", "value"])
+        rows = [(d, s, v) for s, dv in m.items() for d, v in dv.items()]
+        for d, s, v in sorted(rows):
+            w.writerow([d.isoformat(), s, v])
+
+
+def collect_market(m):
+    today = today_ist()
+    put = lambda s, d, v: m.setdefault(s, {}).__setitem__(d, v)  # noqa: E731
+    y = S.gsec_10y()
+    if y:
+        put("y10", y["date"], round(y["value"], 4))
+    for d, rates in S.fbil_tbills().items():
+        for k, v in rates.items():
+            put(k, d, v)
+    for d, rates in S.rbi_money_market().items():
+        for k, v in rates.items():
+            put(k, d, v)
+    repo = S.rbi_policy_rates()
+    if repo is not None:
+        put("repo", today, repo)
+    fut = S.nifty_futures(today)
+    if fut:
+        d = fut.pop("date")
+        for k, v in fut.items():
+            put(k, d, v if isinstance(v, str) else round(v, 4))
+    save_market(m)
+
+
+def mseries(m, name):
+    s = m.get(name, {})
+    ds = sorted(s)
+    return ds, [float(s[d]) for d in ds]
+
+
+def m_on(m, name, d):
+    ds, vs = mseries(m, name)
+    i = bisect.bisect_right(ds, d) - 1
+    return (ds[i], vs[i]) if i >= 0 else None
+
+
+def m_change(m, name, start, end):
+    a, b = m_on(m, name, start), m_on(m, name, end)
+    if not a or not b or a[0] == b[0]:
+        return None
+    return b[1] - a[1]
+
+
+def market_snapshot(m, asof):
+    out = {}
+    for name in ["y10", "tbill_3m", "tbill_6m", "tbill_12m", "treps", "call", "repo",
+                 "nifty_spot", "nifty_fut", "fut_premium_pct", "fut_ann_premium_pct", "fut_days"]:
+        ds, vs = mseries(m, name)
+        if not ds:
+            continue
+        last_d, last_v = ds[-1], vs[-1]
+        prev = (ds[-2], vs[-2]) if len(ds) > 1 else None
+        out[name] = {
+            "date": last_d.isoformat(), "value": last_v,
+            "prev_date": prev[0].isoformat() if prev else None,
+            "chg": (last_v - prev[1]) if prev else None,
+            "chg_1w": m_change(m, name, last_d - dt.timedelta(days=7), last_d),
+            "chg_1m": m_change(m, name, last_d - dt.timedelta(days=30), last_d),
+            "history": [[d.isoformat(), v] for d, v in zip(ds[-90:], vs[-90:])],
+        }
+    exp = m.get("fut_expiry", {})
+    if exp:
+        out["fut_expiry"] = exp[max(exp)]
+    if "treps" in out and "repo" in out:
+        out["treps_minus_repo_bps"] = round((out["treps"]["value"] - out["repo"]["value"]) * 100, 1)
+    return out
+
+
+# ============================================================ analytics
+def ret(store, code, start, end):
+    a, b = store.on(code, start), store.on(code, end, max_gap=4)
+    if not a or not b or a[0] >= b[0]:
+        return None
+    days = (b[0] - a[0]).days
+    r = b[1] / a[1] - 1
+    return {"abs": r, "days": days, "ann": r * 365 / days if days else None}
+
+
+def peers_of(store, code):
+    s = store.schemes[code]
+    return [c for c, p in store.schemes.items()
+            if p["cat"] == s["cat"] and p["direct"] == s["direct"] and is_growth(p)]
+
+
+def period_start(end, days, store=None, code=None):
+    if days is None:  # 1D: previous NAV date of this fund
+        p = store.prev(code, end)
+        return p[0] if p else None
+    return end - dt.timedelta(days=days)
+
+
+def peer_table(store, code, end):
+    """Returns per period: fund return, median, rank, count, quartile, top3."""
+    peers = peers_of(store, code)
+    res = {}
+    for label, days in PERIODS:
+        start = period_start(end, days, store, code)
+        if not start:
+            continue
+        rows = []
+        for p in peers:
+            r = ret(store, p, start, end)
+            if r and (days is None or r["days"] >= days * 0.7):
+                rows.append((p, r))
+        if not rows:
+            continue
+        key = (lambda x: x[1]["ann"]) if (days or 1) <= 91 else (lambda x: x[1]["abs"])
+        rows.sort(key=key, reverse=True)
+        vals = [key(x) for x in rows]
+        med = statistics.median(vals)
+        me = next((i for i, x in enumerate(rows) if x[0] == code), None)
+        res[label] = {
+            "start": start.isoformat(), "count": len(rows), "median": med,
+            "basis": "ann" if (days or 1) <= 91 else "abs",
+            "fund": vals[me] if me is not None else None,
+            "fund_abs": rows[me][1]["abs"] if me is not None else None,
+            "median_abs": statistics.median([x[1]["abs"] for x in rows]),
+            "rank": me + 1 if me is not None else None,
+            "quartile": (4 * me // len(rows)) + 1 if me is not None else None,
+            "top": [{"code": p, "name": store.schemes[p]["name"], "value": key((p, r))} for p, r in rows[:3]],
+        }
+    return res
+
+
+def weeks_below(store, code, end, n=12):
+    streak, history = 0, []
+    for k in range(n):
+        e = end - dt.timedelta(days=7 * k)
+        s = e - dt.timedelta(days=7)
+        f = ret(store, code, s, e)
+        peers = [ret(store, p, s, e) for p in peers_of(store, code)]
+        peers = [p["abs"] for p in peers if p]
+        if not f or not peers:
+            break
+        gap = f["abs"] - statistics.median(peers)
+        history.append({"week_end": e.isoformat(), "gap_bps_ann": gap * 365 / 7 * 1e4})
+    for h in history:
+        if h["gap_bps_ann"] < 0:
+            streak += 1
+        else:
+            break
+    return streak, list(reversed(history))
+
+
+def daily_returns(store, code, end, n=60):
+    ds, vs = store.sorted(code)
+    i = bisect.bisect_right(ds, end)
+    ds, vs = ds[max(0, i - n - 1):i], vs[max(0, i - n - 1):i]
+    return [(ds[j], vs[j] / vs[j - 1] - 1, (ds[j] - ds[j - 1]).days) for j in range(1, len(ds))]
+
+
+def ref_rate_for(fund):
+    cat = fund["category"]
+    if "Arbitrage" in cat:
+        return None
+    if "Overnight" in cat:
+        return "treps"
+    if (fund.get("mod_duration_yrs") or 0) >= 1:
+        return "y10"
+    return "tbill_3m"
+
+
+def analyse(holdings, store, m):
+    st = holdings.get("settings", {})
+    funds_cfg = holdings["funds"]
+    asof = max((store.latest(f["scheme_code"])[0] for f in funds_cfg if store.latest(f["scheme_code"])),
+               default=today_ist())
+    fy_start = dt.date(asof.year if asof.month >= 4 else asof.year - 1, 3, 31)
+
+    funds, alerts = [], []
+    for f in funds_cfg:
+        code = f["scheme_code"]
+        if code not in store.schemes or not store.latest(code):
+            alerts.append({"level": "red", "fund": str(code), "text": "Scheme code not found in AMFI data; check the holdings file."})
+            continue
+        sch = store.schemes[code]
+        nav_d, nav = store.latest(code)
+        units = float(f["units"])
+        mv = units * nav
+        cost = float(f.get("cost_inr") or 0)
+        fund = {
+            "code": code, "name": f.get("label") or sch["name"], "amfi_name": sch["name"],
+            "plan": "Direct" if sch["direct"] else "Regular", "category": sch["cat"].split(" - ")[-1],
+            "category_full": sch["cat"], "nav": nav, "nav_date": nav_d.isoformat(), "units": units,
+            "mv": mv, "cost": cost, "gain": mv - cost if cost else None,
+            "mod_duration_yrs": f.get("mod_duration_yrs"), "ytm_pct": f.get("ytm_pct"),
+            "expense_ratio_pct": f.get("expense_ratio_pct"), "factsheet_date": f.get("factsheet_date"),
+            "benchmark": f.get("benchmark"), "benchmark_duration_yrs": f.get("benchmark_duration_yrs"),
+        }
+        # ---- A1: rupee moves (units assumed unchanged over each period)
+        moves = {}
+        for label, start in [("1D", None), ("1W", asof - dt.timedelta(days=7)),
+                             ("1M", asof - dt.timedelta(days=30)), ("FYTD", fy_start)]:
+            if label == "1D":
+                p = store.prev(code, nav_d)
+            else:
+                p = store.on(code, start, max_gap=7)
+            if p:
+                moves[label] = {"inr": units * (nav - p[1]), "pct": nav / p[1] - 1, "from": p[0].isoformat()}
+        fund["moves"] = moves
+        # ---- A2 / C2a: peers
+        fund["peers"] = peer_table(store, code, nav_d)
+        prev_week = peer_table(store, code, nav_d - dt.timedelta(days=7))
+        for lbl in fund["peers"]:
+            fund["peers"][lbl]["rank_1w_ago"] = prev_week.get(lbl, {}).get("rank")
+        fund["weeks_below"], fund["weekly_gaps"] = weeks_below(store, code, nav_d)
+        fund["peer_count"] = len(peers_of(store, code))
+        # ---- B1: carry + duration expectation vs actual
+        ref = ref_rate_for(fund)
+        b1 = {}
+        if ref and fund["ytm_pct"] is not None:
+            D = float(fund["mod_duration_yrs"] or 0)
+            for label, days in [("1D", None), ("1W", 7), ("1M", 30)]:
+                start = period_start(nav_d, days, store, code)
+                r = ret(store, code, start, nav_d) if start else None
+                if not r:
+                    continue
+                dy = m_change(m, ref, start, nav_d)
+                carry = (fund["ytm_pct"] - (fund["expense_ratio_pct"] or 0)) / 100 * r["days"] / 365
+                dur = -D * (dy or 0) / 100
+                exp = carry + dur
+                base = mv / (1 + r["abs"])  # value at the start of the period
+                b1[label] = {"days": r["days"], "actual": r["abs"], "carry": carry, "duration": dur,
+                             "dy_bps": dy * 100 if dy is not None else None, "residual": r["abs"] - exp,
+                             "inr_actual": base * r["abs"], "inr_carry": base * carry,
+                             "inr_duration": base * dur, "inr_residual": base * (r["abs"] - exp)}
+        fund["b1"] = {"ref": ref, "periods": b1}
+        # ---- D2: rate scenarios
+        D = float(fund["mod_duration_yrs"] or 0)
+        fund["scenarios"] = {str(b): -D * b / 1e4 * mv for b in (-100, -50, -25, 25, 50, 100)}
+        # ---- C1: alerts
+        name = fund["name"]
+        d1 = moves.get("1D")
+        short = any(k in fund["category"] for k in SHORT_CATS)
+        if short and d1 and d1["inr"] < 0:
+            alerts.append({"level": "red", "fund": name,
+                           "text": f"NAV fell {d1['pct']*100:.3f}% on {nav_d:%d %b} ({inr(d1['inr'], True)}). A {fund['category'].lower()} NAV should not fall; check for a credit event or mark-down."})
+        rets = [x[1] for x in daily_returns(store, code, nav_d)]
+        if len(rets) >= 20 and d1:
+            sd = statistics.pstdev(rets[:-1]) or 0
+            mu = statistics.mean(rets[:-1])
+            if sd and abs((rets[-1] - mu) / sd) > 3:
+                alerts.append({"level": "amber", "fund": name,
+                               "text": f"Unusual day: return {rets[-1]*100:.3f}% vs a normal {mu*100:.3f}% ± {sd*100:.3f}% (more than 3 standard deviations)."})
+        p1m = fund["peers"].get("1M")
+        if p1m and p1m["fund"] is not None:
+            gap_bps = (p1m["fund"] - p1m["median"]) * 1e4 if p1m["basis"] == "ann" else (p1m["fund"] - p1m["median"]) * 1e4
+            limit = st.get("alert_gap_bps_short", 25) if short else st.get("alert_gap_bps_other", 100)
+            if gap_bps < -limit:
+                alerts.append({"level": "amber", "fund": name,
+                               "text": f"1-month return {abs(gap_bps):.0f} bps (annualised) below the category median."})
+            if p1m["quartile"] == 4:
+                alerts.append({"level": "amber", "fund": name,
+                               "text": f"Bottom quartile in its category over 1 month (rank {p1m['rank']} of {p1m['count']})."})
+        if fund["weeks_below"] >= 4:
+            alerts.append({"level": "amber", "fund": name,
+                           "text": f"Below the category median {fund['weeks_below']} weeks in a row."})
+        if (asof - nav_d).days > 3:
+            alerts.append({"level": "amber", "fund": name, "text": f"NAV not updated since {nav_d:%d %b %Y}."})
+        if fund["factsheet_date"]:
+            age = (asof - dt.date.fromisoformat(fund["factsheet_date"])).days
+            if age > 45:
+                alerts.append({"level": "info", "fund": name,
+                               "text": f"YTM and duration are from the {fund['factsheet_date']} factsheet ({age} days old); update them from the latest factsheet."})
+        funds.append(fund)
+
+    # ---- book totals
+    book_mv = sum(f["mv"] for f in funds)
+    book = {"mv": book_mv, "cost": sum(f["cost"] for f in funds), "moves": {}}
+    for lbl in ["1D", "1W", "1M", "FYTD"]:
+        tot = sum(f["moves"].get(lbl, {}).get("inr", 0) for f in funds)
+        book["moves"][lbl] = tot
+        for f in funds:
+            mvv = f["moves"].get(lbl)
+            if mvv:
+                mvv["share"] = mvv["inr"] / tot if tot else None
+    for f in funds:
+        f["weight"] = f["mv"] / book_mv if book_mv else 0
+    book["mod_duration_yrs"] = sum(f["weight"] * float(f["mod_duration_yrs"] or 0) for f in funds)
+    ytm_f = [f for f in funds if f["ytm_pct"] is not None]
+    book["ytm_pct"] = (sum(f["mv"] * f["ytm_pct"] for f in ytm_f) / sum(f["mv"] for f in ytm_f)) if ytm_f else None
+    book["scenarios"] = {k: sum(f["scenarios"][k] for f in funds) for k in funds[0]["scenarios"]} if funds else {}
+    book["gain"] = book_mv - book["cost"] if book["cost"] else None
+
+    return asof, funds, book, alerts
+
+
+def arbitrage_vs_liquid(store, m, settings, asof):
+    def cat_median(cat, start, end):
+        codes = [c for c, p in store.schemes.items() if p["cat"] == cat and p["direct"] and is_growth(p)]
+        rs = [ret(store, c, start, end) for c in codes]
+        rs = [r["abs"] for r in rs if r and r["days"] >= 20]
+        return (statistics.median(rs), len(rs)) if rs else (None, 0)
+    end = asof
+    out = {"windows": []}
+    debt_tax = settings.get("debt_tax_pct", 25.17) / 100
+    arb_tax = settings.get("arbitrage_stcg_pct", 20) / 100
+    for days in (28, 91):
+        start = end - dt.timedelta(days=days)
+        liq, nl = cat_median("Debt Scheme - Liquid Fund", start, end)
+        arb, na = cat_median("Hybrid Scheme - Arbitrage Fund", start, end)
+        if liq is None or arb is None:
+            continue
+        la, aa = liq * 365 / days, arb * 365 / days
+        out["windows"].append({"days": days, "liquid_ann": la, "arb_ann": aa,
+                               "liquid_post_tax": la * (1 - debt_tax), "arb_post_tax": aa * (1 - arb_tax),
+                               "liquid_n": nl, "arb_n": na})
+    out["debt_tax_pct"], out["arb_tax_pct"] = debt_tax * 100, arb_tax * 100
+    fp = m_on(m, "fut_ann_premium_pct", end + dt.timedelta(days=3))
+    out["fut_ann_premium_pct"] = fp[1] if fp else None
+    return out
+
+
+def window_events(events, asof):
+    lo, hi = asof - dt.timedelta(days=10), asof + dt.timedelta(days=45)
+    return [e for e in events if lo <= dt.date.fromisoformat(e["date"]) <= hi]
+
+
+def inr(v, sign=False):
+    """Rupees in lakh / crore, e.g. Rs 1.84 lakh, Rs 36.00 crore."""
+    a = abs(v)
+    s = ("+" if v > 0 else "-" if v < 0 else "") if sign else ("-" if v < 0 else "")
+    if a >= 1e7:
+        return f"{s}Rs {a/1e7:,.2f} crore"
+    if a >= 1e5:
+        return f"{s}Rs {a/1e5:,.2f} lakh"
+    return f"{s}Rs {a:,.0f}"
+
+
+def brief(asof, funds, book, alerts, mkt, arb, settings):
+    lines = []
+    d1 = book["moves"].get("1D", 0)
+    lines.append(f"Book value {inr(book['mv'])}; moved {inr(d1, True)} on the latest NAV day ({asof:%d %b %Y}).")
+    if funds:
+        top = max(funds, key=lambda f: abs(f["moves"].get("1D", {}).get("inr", 0)))
+        t1 = top["moves"].get("1D")
+        if t1:
+            lines.append(f"Largest contributor: {top['name']} ({inr(t1['inr'], True)}).")
+    reds = [a for a in alerts if a["level"] == "red"]
+    ambers = [a for a in alerts if a["level"] == "amber"]
+    if not reds and not ambers:
+        lines.append("No alerts: every fund behaved within its normal range.")
+    else:
+        lines.append(f"{len(reds)} red and {len(ambers)} amber alert(s); see Alerts.")
+    parts = []
+    if "y10" in mkt and mkt["y10"]["chg"] is not None:
+        parts.append(f"10-year G-sec {mkt['y10']['value']:.2f}% ({mkt['y10']['chg']*100:+.0f} bps)")
+    if "treps" in mkt:
+        c = mkt["treps"]["chg"]
+        parts.append(f"TREPS {mkt['treps']['value']:.2f}%" + (f" ({c*100:+.0f} bps)" if c is not None else ""))
+    if "fut_ann_premium_pct" in mkt:
+        parts.append(f"Nifty futures premium {mkt['fut_ann_premium_pct']['value']:.2f}% a year")
+    if parts:
+        lines.append("Market: " + "; ".join(parts) + ".")
+    lag = [f for f in funds if f["peers"].get("1M", {}).get("quartile") == 4]
+    if lag:
+        lines.append("Bottom quartile over 1 month: " + ", ".join(f["name"] for f in lag) + ".")
+    if book.get("scenarios"):
+        lines.append(f"If yields rise 50 bps, the book would lose about {inr(abs(book['scenarios']['50']))} (duration {book['mod_duration_yrs']:.2f} yrs).")
+    if arb["windows"]:
+        w = arb["windows"][0]
+        diff = (w["arb_post_tax"] - w["liquid_post_tax"]) * 100
+        lines.append(f"Over 4 weeks, arbitrage funds are {'ahead of' if diff >= 0 else 'behind'} liquid funds by {abs(diff):.2f}% a year after tax (category medians).")
+    return lines
+
+
+# =========================================================== encryption
+def encrypt(payload: bytes, passphrase: str) -> dict:
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
+    salt, iv, it = secrets.token_bytes(16), secrets.token_bytes(12), 310000
+    key = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=salt, iterations=it).derive(passphrase.encode())
+    ct = AESGCM(key).encrypt(iv, payload, None)
+    b = lambda x: base64.b64encode(x).decode()  # noqa: E731
+    return {"v": 1, "kdf": "PBKDF2-SHA256", "iter": it, "salt": b(salt), "iv": b(iv), "ct": b(ct)}
+
+
+# ================================================================= main
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--plain", action="store_true", help="also write unencrypted site/data.json (local testing only)")
+    ap.add_argument("--no-fetch", action="store_true", help="skip downloads; analyse stored data only")
+    args = ap.parse_args()
+
+    raw = os.environ.get("HOLDINGS_JSON", "").strip()
+    sample = not raw
+    holdings = json.loads(raw) if raw else load_json(ROOT / "holdings.example.json", None)
+    held = [int(f["scheme_code"]) for f in holdings["funds"]]
+    meta = load_json(META_JSON, {})
+
+    store = NavStore()
+    m = load_market()
+    news = load_json(NEWS_JSON, [])
+    if not args.no_fetch:
+        collect_navs(store, held, meta)
+        store = NavStore()  # reload from disk so indexes are fresh
+        collect_market(m)
+        fresh = S.headlines()
+        seen = {h["link"] for h in news} | {h["title"].lower() for h in news}
+        for h in fresh:
+            if h["link"] not in seen and h["title"].lower() not in seen:
+                news.append(h)
+                seen |= {h["link"], h["title"].lower()}
+        cutoff = (dt.datetime.now(S.IST) - dt.timedelta(days=30)).isoformat()
+        news = sorted([h for h in news if h["time"] >= cutoff], key=lambda h: h["time"], reverse=True)
+        NEWS_JSON.write_text(json.dumps(news, indent=1, ensure_ascii=False), encoding="utf-8")
+        meta["last_fetch"] = dt.datetime.now(S.IST).isoformat(timespec="minutes")
+        META_JSON.write_text(json.dumps(meta, indent=1), encoding="utf-8")
+
+    asof, funds, book, alerts = analyse(holdings, store, m)
+    mkt = market_snapshot(m, asof)
+    settings = holdings.get("settings", {})
+    arb = arbitrage_vs_liquid(store, m, settings, asof)
+    events = window_events(load_json(ROOT / "events.json", []), asof)
+    payload = {
+        "generated": dt.datetime.now(S.IST).isoformat(timespec="minutes"),
+        "asof": asof.isoformat(), "sample": sample,
+        "portfolio_name": holdings.get("portfolio_name", "Treasury book"),
+        "settings": settings, "book": book, "funds": funds, "alerts": alerts,
+        "market": mkt, "arbitrage_vs_liquid": arb, "events": events,
+        "headlines": news[:80], "brief": brief(asof, funds, book, alerts, mkt, arb, settings),
+        "warnings": S.WARNINGS,
+    }
+    body = json.dumps(payload, default=str, separators=(",", ":")).encode()
+    SITE.mkdir(exist_ok=True)
+    if args.plain:
+        (SITE / "data.json").write_text(json.dumps(payload, default=str, indent=1), encoding="utf-8")
+    pw = os.environ.get("DASHBOARD_PASSPHRASE", "")
+    if pw:
+        (SITE / "data.enc").write_text(json.dumps(encrypt(body, pw)), encoding="utf-8")
+    elif not args.plain:
+        sys.exit("DASHBOARD_PASSPHRASE is not set; refusing to publish unencrypted data.")
+    (SITE / "status.json").write_text(json.dumps({"generated": payload["generated"], "asof": payload["asof"],
+                                                  "warnings": len(S.WARNINGS)}), encoding="utf-8")
+    print(f"Built for {asof}: {len(funds)} funds, {len(alerts)} alerts, {len(S.WARNINGS)} warnings")
+
+
+if __name__ == "__main__":
+    main()

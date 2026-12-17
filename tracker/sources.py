@@ -1,0 +1,298 @@
+"""Fetchers for each data source. Every fetcher fails softly: it returns
+None or an empty list and records a warning, so one broken source never
+stops the daily build."""
+
+import csv
+import datetime as dt
+import html
+import io
+import json
+import re
+import time
+import urllib.parse
+import urllib.request
+import zipfile
+from email.utils import parsedate_to_datetime
+
+UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+      "(KHTML, like Gecko) Chrome/131.0 Safari/537.36")
+IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
+WARNINGS: list[str] = []
+
+
+def warn(msg: str) -> None:
+    print("WARNING:", msg)
+    WARNINGS.append(msg)
+
+
+def get(url: str, timeout: int = 90, tries: int = 3, headers: dict | None = None) -> bytes:
+    last = None
+    for i in range(tries):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": UA, **(headers or {})})
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.read()
+        except Exception as e:  # noqa: BLE001
+            last = e
+            time.sleep(2 * (i + 1))
+    raise RuntimeError(f"{url}: {last}")
+
+
+def text_of(html_bytes: bytes) -> str:
+    t = re.sub(r"<[^>]+>", " ", html_bytes.decode("utf-8", "ignore"))
+    return html.unescape(re.sub(r"\s+", " ", t))
+
+
+# --------------------------------------------------------------------- AMFI
+AMFI_NAVALL = "https://portal.amfiindia.com/spages/NAVAll.txt"
+AMFI_HIST = ("https://portal.amfiindia.com/DownloadNAVHistoryReport_Po.aspx"
+             "?tp=1&frmdt={f}&todt={t}")
+
+
+def _amfi_date(s: str) -> dt.date | None:
+    try:
+        return dt.datetime.strptime(s.strip(), "%d-%b-%Y").date()
+    except ValueError:
+        return None
+
+
+# AMFI still files many live schemes under pre-2018 category names. Map
+# them to the SEBI category so peer groups are complete.
+OLD_TO_SEBI = {
+    "Short Term Fund": "Short Duration Fund",
+    "Ultra Short Term Fund": "Ultra Short Duration Fund",
+    "Ultra Short to Short Term Fund": "Low Duration Fund",
+    "Medium Term Fund": "Medium Duration Fund",
+    "Medium to Long Term Fund": "Medium to Long Duration Fund",
+    "Long Term Fund": "Long Duration Fund",
+    "Dynamic Term Fund": "Dynamic Bond",
+    "Banking and PSU Debt Fund": "Banking and PSU Fund",
+    "Floating Interest Rates Fund": "Floater Fund",
+    "10-year Constant Maturity Gilt Fund": "Gilt Fund with 10 year Constant Duration",
+}
+
+
+def canon_cat(header: str) -> str:
+    h = re.sub(r"\s+", " ", header).strip()
+    if " - " not in h:
+        return h
+    group, name = h.split(" - ", 1)
+    name = name.strip()
+    if "Debt" in group or "Income" in group:
+        return "Debt Scheme - " + OLD_TO_SEBI.get(name, name)
+    if "Hybrid" in group:
+        return "Hybrid Scheme - " + name
+    if "Equity" in group:
+        return "Equity Scheme - " + name
+    return h
+
+
+def parse_amfi(text: str):
+    """Yield dicts from either the NAVAll file or the history report.
+    The category comes from the 'Open Ended Schemes(...)' header lines."""
+    cat = None
+    cols = None
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        if line.startswith("Scheme Code;"):
+            cols = [c.strip().lower() for c in line.split(";")]
+            continue
+        m = re.match(r"^(Open Ended Schemes|Close Ended Schemes|Interval Fund Schemes)\s*\((.*)\)\s*$", line)
+        if m:
+            cat = canon_cat(m.group(2))
+            continue
+        parts = line.split(";")
+        if cols is None or len(parts) != len(cols) or not parts[0].strip().isdigit():
+            continue
+        row = dict(zip(cols, parts))
+        try:
+            nav = float(row.get("net asset value", ""))
+        except ValueError:
+            continue
+        d = _amfi_date(row.get("date", ""))
+        if not d or nav <= 0:
+            continue
+        yield {
+            "code": int(parts[0]),
+            "name": row.get("scheme name", "").strip(),
+            "plan": row.get("plan", "").strip(),
+            "option": row.get("option", "").strip(),
+            "nav": nav,
+            "date": d,
+            "cat": cat or "",
+        }
+
+
+def amfi_latest():
+    try:
+        return list(parse_amfi(get(AMFI_NAVALL).decode("utf-8", "ignore")))
+    except Exception as e:  # noqa: BLE001
+        warn(f"AMFI daily NAV file failed: {e}")
+        return []
+
+
+def amfi_history(start: dt.date, end: dt.date):
+    url = AMFI_HIST.format(f=start.strftime("%d-%b-%Y"), t=end.strftime("%d-%b-%Y"))
+    try:
+        return list(parse_amfi(get(url, timeout=180).decode("utf-8", "ignore")))
+    except Exception as e:  # noqa: BLE001
+        warn(f"AMFI NAV history {start}..{end} failed: {e}")
+        return []
+
+
+# -------------------------------------------------------------- 10Y G-sec
+def gsec_10y():
+    """India 10-year benchmark yield from CNBC's public quote feed
+    (unofficial; FBIL's free data runs about a week behind)."""
+    url = ("https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol"
+           "?symbols=IN10Y&requestMethod=itv&noform=1&partnerId=2&fund=1&exthrs=1&output=json")
+    try:
+        q = json.loads(get(url))["FormattedQuoteResult"]["FormattedQuote"][0]
+        val = float(str(q["last"]).rstrip("%"))
+        when = dt.datetime.fromisoformat(q["last_time"][:19]).date()
+        return {"date": when, "value": val}
+    except Exception as e:  # noqa: BLE001
+        warn(f"10-year G-sec yield (CNBC) failed: {e}")
+        return None
+
+
+# ---------------------------------------------------------- FBIL T-bills
+def fbil_tbills():
+    """FBIL T-bill benchmark rates. Returns {date: {tenor: rate}} for the
+    dates FBIL shows publicly (it lags a few days)."""
+    try:
+        rows = json.loads(get("https://www.fbil.org.in/wasdm/tbill/fetch?authenticated=false"))
+    except Exception as e:  # noqa: BLE001
+        warn(f"FBIL T-bill rates failed: {e}")
+        return {}
+    out: dict = {}
+    keep = {"3 Months": "tbill_3m", "6 Months": "tbill_6m", "12 Months": "tbill_12m"}
+    for r in rows:
+        if r.get("tenorName") in keep:
+            d = dt.date.fromisoformat(r["processRunDate"][:10])
+            out.setdefault(d, {})[keep[r["tenorName"]]] = float(r["rate"])
+    return out
+
+
+# ------------------------------------------------------------- RBI TREPS
+def rbi_money_market():
+    """Overnight TREPS and call money weighted average rates from RBI's
+    daily 'Money Market Operations' press releases (via the RSS feed)."""
+    out = {}
+    try:
+        rss = get("https://www.rbi.org.in/pressreleases_rss.xml").decode("utf-8", "ignore")
+    except Exception as e:  # noqa: BLE001
+        warn(f"RBI press release feed failed: {e}")
+        return out
+    for item in re.findall(r"<item>(.*?)</item>", rss, re.S):
+        title = re.sub(r"<!\[CDATA\[|\]\]>", "", re.search(r"<title>(.*?)</title>", item, re.S).group(1)).strip()
+        m = re.match(r"Money Market Operations as on (.+)$", title)
+        if not m:
+            continue
+        try:
+            d = dt.datetime.strptime(m.group(1).strip(), "%B %d, %Y").date()
+            link = re.search(r"<link>(.*?)</link>", item, re.S).group(1).strip()
+            t = text_of(get(link))
+            seg = t[t.find("A. Overnight Segment"):]
+            call = re.search(r"Call Money ([\d,]+\.\d+) (\d+\.\d+)", seg)
+            treps = re.search(r"Triparty Repo ([\d,]+\.\d+) (\d+\.\d+)", seg)
+            if treps:
+                out[d] = {"treps": float(treps.group(2))}
+                if call:
+                    out[d]["call"] = float(call.group(2))
+        except Exception as e:  # noqa: BLE001
+            warn(f"RBI money market release '{title}' failed: {e}")
+    return out
+
+
+def rbi_policy_rates():
+    try:
+        t = text_of(get("https://www.rbi.org.in/"))
+        m = re.search(r"Policy Repo Rate\s*:\s*(\d+\.\d+)%", t)
+        return float(m.group(1)) if m else None
+    except Exception as e:  # noqa: BLE001
+        warn(f"RBI repo rate failed: {e}")
+        return None
+
+
+# ------------------------------------------------ NSE near-month futures
+def nifty_futures(today: dt.date):
+    """Near-month Nifty futures close, spot and premium from the NSE F&O
+    bhavcopy of the latest trading day in the past week."""
+    for back in range(0, 8):
+        d = today - dt.timedelta(days=back)
+        if d.weekday() >= 5:
+            continue
+        url = ("https://nsearchives.nseindia.com/content/fo/BhavCopy_NSE_FO_0_0_0_"
+               f"{d:%Y%m%d}_F_0000.csv.zip")
+        try:
+            raw = get(url, tries=1, timeout=60)
+        except Exception:  # noqa: BLE001
+            continue
+        try:
+            z = zipfile.ZipFile(io.BytesIO(raw))
+            rows = csv.DictReader(io.TextIOWrapper(z.open(z.namelist()[0]), encoding="utf-8"))
+            futs = [r for r in rows if r["TckrSymb"] == "NIFTY" and r["FinInstrmTp"] == "IDF"]
+            futs.sort(key=lambda r: r["XpryDt"])
+            near = futs[0]
+            expiry = dt.date.fromisoformat(near["XpryDt"])
+            fut, spot = float(near["ClsPric"]), float(near["UndrlygPric"])
+            days = max((expiry - d).days, 1)
+            prem = (fut / spot - 1) * 100
+            return {"date": d, "nifty_spot": spot, "nifty_fut": fut, "fut_days": days,
+                    "fut_expiry": expiry.isoformat(), "fut_premium_pct": prem,
+                    "fut_ann_premium_pct": prem * 365 / days}
+        except Exception as e:  # noqa: BLE001
+            warn(f"NSE F&O bhavcopy {d} could not be read: {e}")
+            return None
+    warn("NSE F&O bhavcopy not found for the past week")
+    return None
+
+
+# -------------------------------------------------------------- Headlines
+NEWS_QUERIES = [
+    "RBI repo rate", "India bond yields", "India government bond auction", "India CPI inflation",
+    "RBI liquidity banking system", "debt mutual fund India", "SEBI mutual fund",
+    "arbitrage fund India mutual fund",
+]
+TAGS = [
+    ("RBI", r"\bRBI\b|Reserve Bank|MPC|monetary policy|repo rate|Malhotra"),
+    ("Rates", r"yield|bond|G-sec|gilt|treasury|T-bill|OMO|auction"),
+    ("Liquidity", r"liquidity|TREPS|call money|VRRR|VRR|cash"),
+    ("Inflation", r"inflation|CPI|WPI|prices"),
+    ("FX", r"rupee|dollar|forex|USD/INR|FPI|FII"),
+    ("Equity", r"Sensex|Nifty|stocks|equit"),
+    ("AMC / fund", r"mutual fund|AMC|SEBI|AMFI|NAV|debt fund|arbitrage"),
+    ("Global", r"\bFed\b|FOMC|US Treasury|Powell|crude|Brent|oil"),
+]
+
+
+def headlines():
+    out = []
+    for q in NEWS_QUERIES:
+        url = ("https://news.google.com/rss/search?q=" + urllib.parse.quote(q + " when:3d")
+               + "&hl=en-IN&gl=IN&ceid=IN:en")
+        try:
+            rss = get(url, tries=2).decode("utf-8", "ignore")
+        except Exception as e:  # noqa: BLE001
+            warn(f"Headlines for '{q}' failed: {e}")
+            continue
+        for item in re.findall(r"<item>(.*?)</item>", rss, re.S)[:12]:
+            def f(tag):
+                m = re.search(rf"<{tag}[^>]*>(.*?)</{tag}>", item, re.S)
+                return html.unescape(re.sub(r"<!\[CDATA\[|\]\]>", "", m.group(1))).strip() if m else ""
+            title, link, src = f("title"), f("link"), f("source")
+            try:
+                when = parsedate_to_datetime(f("pubDate")).astimezone(IST)
+            except Exception:  # noqa: BLE001
+                continue
+            if src and title.endswith(" - " + src):
+                title = title[: -len(src) - 3]
+            tags = [name for name, rx in TAGS if re.search(rx, title, re.I)]
+            if not tags:
+                continue  # drop off-topic results
+            out.append({"time": when.isoformat(timespec="minutes"), "title": title,
+                        "source": src, "link": link, "tags": tags, "query": q})
+    return out
