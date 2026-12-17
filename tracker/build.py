@@ -27,6 +27,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sources as S  # noqa: E402
+import v2  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA, SITE = ROOT / "data", ROOT / "site"
@@ -34,6 +35,7 @@ NAV_CSV, SCHEMES_CSV = DATA / "nav.csv", DATA / "schemes.csv"
 MARKET_CSV, NEWS_JSON, META_JSON = DATA / "market.csv", DATA / "headlines.json", DATA / "meta.json"
 ALWAYS_TRACK = ["Debt Scheme - Liquid Fund", "Debt Scheme - Overnight Fund",
                 "Hybrid Scheme - Arbitrage Fund"]
+BACKFILL_DAYS = 560  # a year of daily NAVs plus 26 weeks, for 1-year quartile history
 SHORT_CATS = ("Overnight", "Liquid", "Money Market")  # NAV should never fall
 PERIODS = [("1D", None), ("1W", 7), ("1M", 30), ("3M", 91), ("1Y", 365)]
 
@@ -73,6 +75,7 @@ class NavStore:
         if SCHEMES_CSV.exists():
             for r in csv.DictReader(SCHEMES_CSV.open(encoding="utf-8")):
                 r["code"] = int(r["code"]); r["direct"] = r["direct"] == "1"
+                r.setdefault("amc", "")
                 self.schemes[r["code"]] = r
         if NAV_CSV.exists():
             for r in csv.DictReader(NAV_CSV.open(encoding="utf-8")):
@@ -85,7 +88,8 @@ class NavStore:
             if not keep:
                 continue
             self.schemes[r["code"]] = {"code": r["code"], "name": r["name"], "plan": r["plan"],
-                                       "option": r["option"], "cat": r["cat"], "direct": is_direct(r)}
+                                       "option": r["option"], "cat": r["cat"], "direct": is_direct(r),
+                                       "amc": r.get("amc") or self.schemes.get(r["code"], {}).get("amc", "")}
             self.series.setdefault(r["code"], {})[r["date"]] = r["nav"]
             n += 1
         return n
@@ -93,10 +97,10 @@ class NavStore:
     def save(self):
         DATA.mkdir(exist_ok=True)
         with SCHEMES_CSV.open("w", newline="", encoding="utf-8") as f:
-            w = csv.writer(f); w.writerow(["code", "name", "plan", "option", "cat", "direct"])
+            w = csv.writer(f); w.writerow(["code", "name", "plan", "option", "cat", "direct", "amc"])
             for c in sorted(self.schemes):
                 s = self.schemes[c]
-                w.writerow([c, s["name"], s["plan"], s["option"], s["cat"], "1" if s["direct"] else "0"])
+                w.writerow([c, s["name"], s["plan"], s["option"], s["cat"], "1" if s["direct"] else "0", s.get("amc", "")])
         cutoff = today_ist() - dt.timedelta(days=800)
         with NAV_CSV.open("w", newline="", encoding="utf-8") as f:
             w = csv.writer(f); w.writerow(["date", "code", "nav"])
@@ -161,19 +165,17 @@ def collect_navs(store, held_codes, meta):
     store.add(latest, cats, held_codes)
 
     done = set(meta.get("backfilled_cats", []))
-    if not cats <= done:
-        print("Backfilling NAV history for", sorted(cats - done))
-        start = today - dt.timedelta(days=100)
+    full = meta.get("backfill_days", 0) >= BACKFILL_DAYS
+    if not cats <= done or not full:
+        # V2 needs a year of daily NAVs for every peer (risk metrics, scorecard)
+        print("Backfilling", BACKFILL_DAYS, "days of NAV history for", sorted(cats))
+        start = today - dt.timedelta(days=BACKFILL_DAYS)
         while start < today:
             end = min(start + dt.timedelta(days=9), today)
             store.add(S.amfi_history(start, end), cats, held_codes)
             start = end + dt.timedelta(days=1)
-        fy_start = dt.date(today.year if today.month >= 4 else today.year - 1, 3, 31)
-        for d in sorted({today - dt.timedelta(days=365), today - dt.timedelta(days=372),
-                         today - dt.timedelta(days=182), fy_start}):
-            # windows around the 1-year, 6-month and FY-start points
-            store.add(S.amfi_history(d - dt.timedelta(days=6), d), cats, held_codes)
         meta["backfilled_cats"] = sorted(cats | done)
+        meta["backfill_days"] = BACKFILL_DAYS
     else:
         # fill any gaps from missed runs
         store.add(S.amfi_history(today - dt.timedelta(days=7), today), cats, held_codes)
@@ -535,6 +537,15 @@ def brief(asof, funds, book, alerts, mkt, arb, settings):
         t1 = top["moves"].get("1D")
         if t1:
             lines.append(f"Largest contributor: {top['name']} ({inr(t1['inr'], True)}).")
+    kinds = [(f["name"], f.get("drivers", {}).get("1D", {}).get("kind")) for f in funds]
+    mk = [n for n, k in kinds if k == "market"]
+    fs = [n for n, k in kinds if k == "fund"]
+    if mk:
+        lines.append("Market-driven moves (whole category moved): " + ", ".join(mk) + ".")
+    if fs:
+        lines.append("Fund-specific moves (fund broke from its peers): " + ", ".join(fs) + ".")
+    if not mk and not fs and any(k for _, k in kinds):
+        lines.append("Normal day for every fund: moves match their usual carry.")
     reds = [a for a in alerts if a["level"] == "red"]
     ambers = [a for a in alerts if a["level"] == "amber"]
     if not reds and not ambers:
@@ -668,6 +679,47 @@ def peer_table_one(store, code, end, days):
     return None
 
 
+def run_v2(holdings, store, m, funds, book, alerts, asof, mkt, settings, news, all_events, explorer):
+    cfg = {int(c["scheme_code"]): c for c in holdings["funds"]}
+    rf = (mkt.get("treps") or {}).get("value", 6.0) / 100
+    sc = v2.scorecard(store, asof, rf)
+    drv = v2.drivers(store, m, funds, asof, news, all_events, m_on, m_change)
+    for f in funds:
+        cat = sc.get(f["category_full"], {})
+        f["scorecard"] = cat.get("rows", {}).get(f["code"])
+        f["scorecard_count"] = cat.get("count")
+        f["quartiles"] = v2.quartile_history(store, f["code"], dt.date.fromisoformat(f["nav_date"]))
+        f["drift"] = v2.style_drift(store, f, cfg[f["code"]], asof)
+        f["drivers"] = drv.get(f["code"], {})
+        for msg in f["drift"]["flags"]:
+            alerts.append({"level": "amber", "fund": f["name"], "text": "Style drift: " + msg})
+        s_ = f["scorecard"]
+        if s_ and s_.get("score_rank") and cat.get("count") and s_["score_rank"] > cat["count"] * 0.75:
+            alerts.append({"level": "info", "fund": f["name"],
+                           "text": f"Peer scorecard {s_['score']}/100, rank {s_['score_rank']} of {cat['count']} (bottom quartile). Review at the next switch check."})
+    # explorer rows get the scorecard metrics
+    by_cat = {c.split(" - ")[-1]: v for c, v in sc.items()}
+    for c in explorer:
+        rows = by_cat.get(c["category"], {}).get("rows", {})
+        for r in c["schemes"]:
+            x = rows.get(r["code"])
+            if x:
+                r["sc"] = {k: x.get(k) for k in ("score", "score_rank", "parts", "vol", "mdd", "worst1m", "consistency", "sharpe", "r1y")}
+    fut = (mkt.get("fut_ann_premium_pct") or {}).get("value")
+    earn = v2.earning_power(funds, mkt, settings, fut)
+    for r in earn["funds"]:
+        if r["net"] is not None and "treps" in mkt and r["net"] < mkt["treps"]["value"] and "Overnight" not in r["name"]:
+            alerts.append({"level": "info", "fund": r["name"], "text": f"Net yield {r['net']:.2f}% is below overnight TREPS ({mkt['treps']['value']:.2f}%)."})
+    risk = v2.rising_risk(store, holdings["funds"], funds, asof)
+    if len(risk) >= 4 and risk[-1]["shortfall_inr"] and risk[-4]["shortfall_inr"]:
+        a, b = risk[-4]["shortfall_inr"], risk[-1]["shortfall_inr"]
+        if a > 0 and b > a * 1.25:
+            alerts.append({"level": "amber", "fund": "Book", "text": f"Risk is rising: a bad month would now earn {inr(b)} less than a normal month, up from {inr(a)} three months ago."})
+    return {"heatmap": v2.heatmap(store, asof), "earning_power": earn, "rising_risk": risk,
+            "scorecard_weights": {"1-year return": 15, "3-month return": 10, "Consistency": 25,
+                                  "Worst month": 12.5, "Max drawdown": 12.5, "Risk-adjusted return": 25}}
+
+
 def encrypt(payload: bytes, passphrase: str) -> dict:
     from cryptography.hazmat.primitives import hashes
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -718,8 +770,9 @@ def main():
     events = window_events(load_json(ROOT / "events.json", []), asof)
     explorer, arb["series"] = chart_data(holdings, store, funds, book, asof, settings)
     all_events = load_json(ROOT / "events.json", [])
+    v2_out = run_v2(holdings, store, m, funds, book, alerts, asof, mkt, settings, news, all_events, explorer)
     payload = {
-        "explorer": explorer, "all_events": all_events,
+        "explorer": explorer, "all_events": all_events, **v2_out,
         "generated": dt.datetime.now(S.IST).isoformat(timespec="minutes"),
         "asof": asof.isoformat(), "sample": sample,
         "portfolio_name": holdings.get("portfolio_name", "Treasury book"),

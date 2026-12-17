@@ -1,4 +1,4 @@
-# Treasury MF Tracker (V1)
+# Treasury MF Tracker (V1 + V2)
 
 A daily dashboard for a corporate treasury's mutual fund book. A GitHub Actions job collects
 data, works out the V1 analytics and publishes an **encrypted** page to GitHub Pages. You open it
@@ -17,6 +17,19 @@ on any device with a passphrase; the page decrypts the data in your browser.
 | D2 | Rupee impact of yields moving ±25 / 50 / 100 bps |
 | D3 | Arbitrage vs liquid funds, before and after tax |
 | D4 | Plain-language daily brief |
+
+## What V2 adds
+
+| ID | Analytic | Where |
+|---|---|---|
+| B2 | Each move split into usual carry, category-wide (market) surprise and fund-specific part, in rupees, labelled Normal / Market-driven / Fund-specific, with the rate moves, events and headlines from the period. Market-pulse heatmap across categories | Funds › Why it moved; Overview |
+| A2b | Quartile in category, week by week for 26 weeks (1M, 3M, 1Y returns) | Funds |
+| C2b | Peer scorecard 0–100: 1Y and 3M return, consistency, worst month, max drawdown, Sharpe (percentiles within category) | Funds; Peers › Scorecard |
+| B3 | Style drift: factsheet duration vs benchmark over time; NAV volatility vs category | Funds |
+| A3 | Earning power: net yield after expenses and tax vs TREPS, T-bills, repo, your FD rate and hurdle | Overview |
+| C4 | Rising risk in rupees: loss if yields rise 50 bps, and bad-month shortfall, month by month | Risk |
+
+V2 alerts: style drift, bottom-quartile scorecard, net yield below TREPS, bad-month shortfall up 25% in 3 months.
 
 ## Data sources
 
@@ -48,7 +61,12 @@ Benchmark index (TRI) data isn't free daily, so V1 compares each fund with its *
    - `units`, `cost_inr`: from your registrar statement.
    - `mod_duration_yrs`, `ytm_pct`, `expense_ratio_pct`, `factsheet_date`: from the latest
      monthly factsheet. Update them every month.
-   - `settings`: tax rates and alert limits.
+   - `benchmark_duration_yrs` (optional): the benchmark's duration, for style drift.
+   - `history` (optional): earlier monthly factsheet figures,
+     e.g. `[{"date": "2026-10-31", "mod_duration_yrs": 2.05}]`. Add last month's figures here each
+     time you update the current ones; style drift and the rising-risk chart use them.
+   - `settings`: tax rates, alert limits, and optionally `fd_rate_pct` and `hurdle_rate_pct`
+     for the earning-power comparison.
 2. Save it as the secret and rebuild:
 
    ```

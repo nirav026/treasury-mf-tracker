@@ -67,8 +67,10 @@ main { max-width: 1180px; margin: 0 auto; padding: 16px 14px 60px; }
 .fundcard .stats { display: flex; justify-content: space-between; margin-top: 6px; font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .alert { display: flex; gap: 10px; padding: 8px 0; border-top: 1px solid var(--grid); }
 .alert:first-child { border-top: 0; }
+.callout { background: var(--accent-bg); border-radius: 8px; padding: 8px 12px; margin: 4px 0 8px; font-size: 13px; }
+.evid { margin-top: 10px; font-size: 13px; line-height: 1.6; } .evid a { color: var(--text-primary); }
 .badge { flex: none; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 10px; height: fit-content; }
-.badge.red { background: var(--critical); color: #fff; } .badge.amber { background: var(--warning); color: #191919; } .badge.info { background: var(--grid); color: var(--text-primary); }
+.badge.mkt { background: var(--s1); color: #fff; } .badge.red { background: var(--critical); color: #fff; } .badge.amber { background: var(--warning); color: #191919; } .badge.info { background: var(--grid); color: var(--text-primary); }
 .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--text-secondary); margin-top: 6px; }
 .legend i { display: inline-block; width: 12px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
 .legend i.sq { height: 10px; width: 10px; }
@@ -340,11 +342,33 @@ function stackBar(el, parts) {
     r.addEventListener("mousemove", e => showTip(e, `${sw(p.color)}<b>${esc(p.label)}</b><br>${rsS(p.value)} · ${pct(p.value / tot, 1)}`)); r.addEventListener("mouseleave", hideTip); });
 }
 
+/* Heat grid: rows [{label, cells:[{color, tip}]}]; rows are right-aligned so the latest dates line up. */
+function heatGrid(el, rows, { cellH = 22, labelW = 150, first = "", last = "" } = {}) {
+  const n = Math.max(0, ...rows.map(r => r.cells.length));
+  if (!n) { el.innerHTML = '<div class="empty">Not enough history yet.</div>'; return; }
+  const W = el.clientWidth || 600, LW = Math.min(labelW, W * 0.34), cw = (W - LW) / n, H = rows.length * cellH + 18;
+  let s = `<svg width="${W}" height="${H}" role="img">`;
+  rows.forEach((r, i) => {
+    s += `<text x="${LW - 8}" y="${i * cellH + cellH / 2 + 4}" text-anchor="end" style="fill:var(--text-primary)">${esc(trunc(r.label, Math.floor(LW / 6.6)))}</text>`;
+    const off = n - r.cells.length;
+    r.cells.forEach((c, j) => s += `<rect class="hc" data-r="${i}" data-c="${j}" x="${LW + (off + j) * cw + 1}" y="${i * cellH + 1}" width="${Math.max(1, cw - 2)}" height="${cellH - 2}" rx="3" style="fill:${c.color}"/>`);
+  });
+  s += `<text x="${LW}" y="${H - 4}">${esc(first)}</text><text x="${W}" y="${H - 4}" text-anchor="end">${esc(last)}</text>`;
+  el.innerHTML = s + "</svg>";
+  el.querySelectorAll(".hc").forEach(g => { const c = rows[+g.dataset.r].cells[+g.dataset.c];
+    g.addEventListener("mousemove", e => showTip(e, c.tip)); g.addEventListener("mouseleave", hideTip); });
+}
+/* diverging fill: blue above normal, red below, grey near zero */
+const divColor = (z, cap = 3) => { if (nz(z)) return "var(--grid)"; const a = Math.min(1, Math.abs(z) / cap);
+  return a < 0.1 ? "var(--grid)" : `color-mix(in oklab, ${z > 0 ? "var(--pos)" : "var(--neg)"} ${Math.round(20 + a * 80)}%, var(--grid))`; };
+const KIND = { normal: ["info", "Normal"], market: ["mkt", "Market-driven"], fund: ["amber", "Fund-specific"] };
+const kindBadge = k => k ? `<span class="badge ${KIND[k][0]}">${KIND[k][1]}</span>` : "";
+
 /* ================================================================ app */
 const SERIES = ["var(--s1)", "var(--s2)", "var(--s3)", "var(--s4)", "var(--s5)", "var(--s6)"];
 const STATUS = { red: ["var(--critical)", "Act"], amber: ["var(--warning)", "Watch"], ok: ["var(--good)", "OK"] };
 const App = {
-  D: null, state: { tab: "overview", period: "1D", fund: 0, fperiod: "1M", cat: null, cperiod: "1M", search: "", mrange: 90, shift: 50, tag: "All" },
+  D: null, state: { tab: "overview", period: "1D", fund: 0, fperiod: "1M", cat: null, cperiod: "1M", search: "", mrange: 90, shift: 50, tag: "All", dperiod: "1D", etax: "post", pmode: "ret" },
   start(D) {
     this.D = D;
     D.funds.forEach(f => { const a = D.alerts.filter(x => x.fund === f.name);
@@ -385,9 +409,10 @@ const App = {
     const D = this.D, B = D.book, P = this.state.period, labels = { "1D": "Latest day", "1W": "Past week", "1M": "Past month", "FYTD": "This financial year" };
     const move = B.moves[P], cats = {};
     D.funds.forEach(f => cats[f.category] = (cats[f.category] || 0) + f.mv);
+    const E = D.earning_power, trepsRef = E.refs.find(r => r.name === "Overnight TREPS");
     const alerts = [...D.alerts].sort((a, b) => ({ red: 0, amber: 1, info: 2 }[a.level] - { red: 0, amber: 1, info: 2 }[b.level]));
     el.innerHTML = `
-      <div class="brief">${D.brief.slice(0, 4).map(l => `<p>${esc(l)}</p>`).join("")}</div>
+      <div class="brief">${D.brief.slice(0, 5).map(l => `<p>${esc(l)}</p>`).join("")}</div>
       <div class="grid g2">
         <div class="card">
           <div class="bar-head"><h3>Book value</h3>${this.chips("period", [["1D", "1D"], ["1W", "1W"], ["1M", "1M"], ["FYTD", "FYTD"]])}</div>
@@ -408,6 +433,17 @@ const App = {
       </div>
       ${alerts.length ? `<div class="card" style="margin-top:14px"><h3>Alerts</h3>
           ${alerts.map(a => `<div class="alert"><span class="badge ${a.level}">${{ red: "● Act", amber: "▲ Watch", info: "i Note" }[a.level]}</span><div><b>${esc(a.fund)}</b> ${esc(a.text)}</div></div>`).join("")}</div>` : ""}
+      <div class="grid g2" style="margin-top:14px">
+        <div class="card"><h3>Market pulse: how each category's day compared with normal</h3>
+          <div class="hint">Each cell is one NAV day for the category median (direct plans). Blue = earned more than its usual daily carry, red = less; deeper colour = more unusual. A column of colour across categories is a market-wide move.</div>
+          <div class="chart" id="c-heat"></div>
+          <div class="legend"><span><i class="sq" style="background:${divColor(-3)}"></i>Much worse than normal</span><span><i class="sq" style="background:var(--grid)"></i>Normal</span><span><i class="sq" style="background:${divColor(3)}"></i>Much better than normal</span></div></div>
+        <div class="card"><div class="bar-head"><h3>Earning power vs overnight TREPS</h3>${this.chips("etax", [["post", "After tax"], ["pre", "Before tax"]])}</div>
+          <div class="hint">Yield each fund can earn from here (factsheet YTM less expenses; futures premium for arbitrage), in bps over what overnight TREPS earns. Reference rates in grey.</div>
+          <div class="hero" style="margin:4px 0 8px"><div><div class="mid">${E.book.net != null ? (this.state.etax === "post" ? E.book.post_tax : E.book.net).toFixed(2) + "%" : "–"}</div><div class="lbl">Book ${this.state.etax === "post" ? "after" : "before"} tax</div></div>
+            <div><div class="mid">${trepsRef ? (this.state.etax === "post" ? trepsRef.post_tax : trepsRef.value).toFixed(2) + "%" : "–"}</div><div class="lbl">Overnight TREPS ${this.state.etax === "post" ? "after" : "before"} tax</div></div></div>
+          <div class="chart" id="c-earn"></div></div>
+      </div>
       <div class="card" style="margin-top:14px"><h3>Fund health</h3><div class="hint">Status from today's alerts. The line shows how far each fund is ahead of (above zero) or behind (below zero) its category median over 3 months. Click a fund for details.</div>
           <div class="grid g3" id="fundcards"></div></div>
       </div>`;
@@ -421,12 +457,25 @@ const App = {
     fc.innerHTML = D.funds.map((f, i) => { const [col, lab] = STATUS[f.status], p = f.peers["1M"] || {};
       return `<div class="card fundcard" data-i="${i}" style="padding:10px 12px"><div class="top-line"><span class="name">${esc(f.name)}</span>
         <span class="status"><span class="dot" style="background:${col}"></span>${lab}</span></div>
-        <div class="lbl">${esc(f.category)} · ${rsS(f.mv)}</div><div class="chart" id="spk-${i}" style="margin-top:6px"></div>
+        <div class="lbl">${esc(f.category)} · ${rsS(f.mv)} ${kindBadge((f.drivers["1D"] || {}).kind)}</div><div class="chart" id="spk-${i}" style="margin-top:6px"></div>
         <div class="stats"><span>1M rank <b>${p.rank || "–"}</b>/${p.count || "–"}</span><span class="${cls((p.fund ?? 0) - (p.median ?? 0))}">${p.fund != null ? bps((p.fund - p.median) * 1e4) : "–"} vs median</span></div></div>`; }).join("");
     fc.querySelectorAll(".fundcard").forEach(c => c.onclick = () => this.openFund(+c.dataset.i));
     D.funds.forEach((f, i) => lineChart(fc.querySelector("#spk-" + i), { series: [{ name: "Ahead of median", color: "var(--s1)", points: relGrowth(f) }],
       yFmt: (v, t) => t ? bps(v) : "", height: 64, zero: 0, area: true }));
     fc.querySelectorAll("svg text").forEach(t => t.remove());
+    const HM = D.heatmap || [], cells = HM.flatMap(r => r.cells);
+    heatGrid(el.querySelector("#c-heat"), HM.map(r => ({ label: r.category.replace(" Fund", ""), cells: r.cells.map(c => ({ color: divColor(c.z),
+      tip: `<b>${esc(r.category)}</b> · ${fmtDate(c.date)}<br>Median fund earned ${(c.bps * 3.65).toFixed(2)}% a year-equivalent<br>Usual: ${(c.normal_bps * 3.65).toFixed(2)}% · ${Math.abs(c.z) >= 2 ? "<b>unusual</b>" : "normal"} (${c.z > 0 ? "+" : ""}${c.z.toFixed(1)} sd)` })) })),
+      { labelW: 130, first: cells.length ? fmtDate(cells.map(c => c.date).sort()[0], false) : "", last: cells.length ? fmtDate(D.asof, false) : "" });
+    const post = this.state.etax === "post", base = trepsRef ? (post ? trepsRef.post_tax : trepsRef.value) : 0, yv = r => post ? r.post_tax : r.net ?? r.value;
+    const erows = [
+      { label: "Whole book", value: ((post ? E.book.post_tax : E.book.net) - base) * 100, color: ((post ? E.book.post_tax : E.book.net) - base) >= 0 ? "var(--pos)" : "var(--neg)", bold: true, sub: `${(post ? E.book.post_tax : E.book.net).toFixed(2)}%` },
+      ...E.funds.filter(r => r.net != null).map(r => ({ label: r.name, value: (yv(r) - base) * 100, color: yv(r) - base >= 0 ? "var(--pos)" : "var(--neg)",
+        sub: `${yv(r).toFixed(2)}% (${esc(r.source)} ${r.gross.toFixed(2)}% − expenses ${r.expense}%${post ? `, tax ${r.tax_pct.toFixed(1)}%` : ""})${r.realised_3m != null ? `<br>Actually earned over 3 months: ${r.realised_3m.toFixed(2)}% a year before tax` : ""}`,
+        onClick: () => this.openFund(D.funds.findIndex(f => f.name === r.name)) })),
+      ...E.refs.filter(r => r !== trepsRef).map(r => ({ label: r.name, value: ((post ? r.post_tax : r.value) - base) * 100, color: "var(--muted-mark)", sub: `${(post ? r.post_tax : r.value).toFixed(2)}%` }))
+    ].sort((a, b) => b.value - a.value);
+    hBars(el.querySelector("#c-earn"), erows, { fmt: v => bps(v), labelW: 170, rowH: 24 });
   },
 
   /* ---------------------------------------------------------- funds */
@@ -434,7 +483,7 @@ const App = {
     const D = this.D, f = D.funds[this.state.fund], FP = this.state.fperiod;
     if (!f) { el.innerHTML = '<div class="empty">No funds in the holdings file yet.</div>'; return; }
     const p1 = f.peers["1M"] || {}, d1 = f.moves["1D"] || {}, b = f.b1.periods[FP];
-    const [col, lab] = STATUS[f.status];
+    const [col, lab] = STATUS[f.status], drv = f.drivers[this.state.dperiod] || { rates: [], events: [], headlines: [] }, sc = f.scorecard;
     el.innerHTML = `
       <div class="fundpick">${D.funds.map((x, i) => `<button data-i="${i}" class="${i === this.state.fund ? "on" : ""}"><span class="dot" style="background:${STATUS[x.status][0]};margin-right:6px"></span>${esc(x.name)}</button>`).join("")}</div>
       <div class="kpis">
@@ -459,6 +508,28 @@ const App = {
           <table class="mini" style="margin-top:10px"><tr><th>Period</th><th>Fund</th><th>Median</th><th>Gap</th><th>Rank</th></tr>
           ${["1D", "1W", "1M", "3M", "1Y"].filter(k => f.peers[k]).map(k => { const p = f.peers[k]; return `<tr><td>${k}${p.basis === "ann" ? " <span class='lbl'>a yr</span>" : ""}</td><td>${pct(p.fund)}</td><td>${pct(p.median)}</td><td class="${cls(p.fund - p.median)}">${bps((p.fund - p.median) * 1e4)}</td><td>${p.rank}/${p.count}</td></tr>`; }).join("")}</table></div>
       </div>
+      <div class="grid g2" style="margin-top:14px">
+        <div class="card"><div class="bar-head"><h3>Why it moved ${kindBadge(drv.kind)}</h3>${this.chips("dperiod", [["1D", "1D"], ["1W", "1W"], ["1M", "1M"]])}</div>
+          ${drv.inr ? `<div class="callout">${esc(drv.summary)}</div>
+          <div class="hint">Actual move split into the category's usual carry, a category-wide (market) surprise, and the part only this fund had.</div>
+          <div class="chart" id="c-drv"></div>
+          ${drv.rates.length ? `<div class="evid"><div class="lbl">Rate moves since ${fmtDate(drv.start, false)}</div>${drv.rates.map(r => `<div>${esc(r.name)} <b class="${cls(-r.chg_bps)}">${bps(r.chg_bps)}</b>${r.inr_effect != null ? ` <span class="lbl">≈ ${rsS(r.inr_effect, true)} on this holding</span>` : ""}</div>`).join("")}</div>` : ""}
+          ${drv.events.length ? `<div class="evid"><div class="lbl">Events in the period</div>${drv.events.map(e => `<div>◆ ${esc(e.event)} <span class="lbl">${fmtDate(e.date, false)}</span></div>`).join("")}</div>` : ""}
+          ${drv.headlines.length ? `<div class="evid"><div class="lbl">${drv.kind === "fund" ? "News naming this AMC" : "Related headlines"}</div>${drv.headlines.map(h => `<div><a href="${esc(h.link)}" target="_blank" rel="noopener noreferrer">${esc(h.title)}</a> <span class="lbl">${esc(h.source)}</span></div>`).join("")}</div>` : ""}`
+          : '<div class="empty">Not enough peer history for this period.</div>'}</div>
+        <div class="card"><h3>Peer scorecard</h3><div class="hint">One-year view against every direct-plan ${esc(f.category.toLowerCase())}. Each bar is a percentile: 100 = best in category, 50 = middle.</div>
+          ${sc ? `<div class="hero" style="margin:4px 0 8px"><div><div class="big">${sc.score}<span class="lbl"> / 100</span></div><div class="lbl">Overall score</div></div>
+            <div><div class="mid">#${sc.score_rank} <span class="lbl">of ${f.scorecard_count}</span></div><div class="lbl">${sc.score_rank <= f.scorecard_count / 4 ? "Top quartile" : sc.score_rank > f.scorecard_count * 3 / 4 ? "Bottom quartile" : "Middle half"}</div></div></div>
+            <div class="chart" id="c-score"></div>
+            <div class="lbl" style="margin-top:4px">Weights: ${Object.entries(D.scorecard_weights).map(([k, v]) => `${esc(k)} ${v}%`).join(" · ")}</div>` : '<div class="empty">Needs about 10 months of history for this fund.</div>'}</div>
+        <div class="card"><h3>Quartile in category, week by week</h3><div class="hint">Over the last 26 weeks, for 1-month, 3-month and 1-year returns. Deep blue = top quartile, deep red = bottom quartile. Hover for the rank.</div>
+          <div class="chart" id="c-q"></div>
+          <div class="legend"><span><i class="sq" style="background:${divColor(3)}"></i>Q1 (best)</span><span><i class="sq" style="background:${divColor(1.3)}"></i>Q2</span><span><i class="sq" style="background:${divColor(-1.3)}"></i>Q3</span><span><i class="sq" style="background:${divColor(-3)}"></i>Q4 (worst)</span></div></div>
+        <div class="card"><h3>Style drift</h3><div class="hint">Is the fund still the fund you bought? Duration from monthly factsheets, and NAV volatility against the category median (1.0× = typical).</div>
+          ${f.drift.flags.length ? f.drift.flags.map(x => `<div class="alert"><span class="badge amber">▲ Drift</span><div>${esc(x)}</div></div>`).join("") : '<div class="lbl" style="margin-bottom:6px">No drift flagged.</div>'}
+          <div class="lbl" style="margin-top:8px">Modified duration (yrs)</div><div class="chart" id="c-dd"></div>
+          <div class="lbl" style="margin-top:8px">Volatility vs category median, rolling 1 month</div><div class="chart" id="c-vr"></div></div>
+      </div>
       ${f.alerts.length ? `<div class="card" style="margin-top:14px"><h3>Alerts for this fund</h3>${f.alerts.map(a => `<div class="alert"><span class="badge ${a.level}">${{ red: "● Act", amber: "▲ Watch", info: "i Note" }[a.level]}</span><div>${esc(a.text)}</div></div>`).join("")}</div>` : ""}`;
     el.querySelectorAll(".fundpick button").forEach(b => b.onclick = () => this.set("fund", +b.dataset.i));
     this.bindChips(el);
@@ -473,10 +544,29 @@ const App = {
         { label: "Actual", value: b.inr_actual, sub: pct(b.actual, 3) + ` over ${b.days} day(s)` }, v => rsS(v, true));
     } else el.querySelector("#c-wf").innerHTML = `<div class="empty">${f.category.includes("Arbitrage") ? "Not applicable: arbitrage returns come from the futures premium, not duration." : "Add YTM and duration for this fund to see the breakdown."}</div>`;
     columns(el.querySelector("#c-gaps"), (f.weekly_gaps || []).map(w => ({ date: w.week_end, value: w.gap_bps_ann })), { fmt: v => bps(v) + " a year vs median" });
+    if (drv.inr) waterfall(el.querySelector("#c-drv"), [
+      { label: "Usual carry", value: drv.inr.normal, sub: `What the category normally earns in ${drv.days} day(s): ${pct(drv.normal, 3)}` },
+      { label: "Market-wide", value: drv.inr.market, sub: `Category median beyond its usual: ${pct(drv.market, 3, true)}` },
+      { label: "Fund-specific", value: drv.inr.specific, sub: `Fund vs category median: ${pct(drv.specific, 3, true)}` }],
+      { label: "Actual", value: drv.inr.total, sub: pct(drv.fund_ret, 3, true) + ` since ${fmtDate(drv.start)}` }, v => rsS(v, true));
+    if (sc) { const PN = { r1y: ["1-year return", v => pct(v)], r3m: ["3-month return", v => pct(v) + " a year"], consistency: ["Consistency", v => pct(v, 0) + " of 1-month windows beat the median"],
+        worst1m: ["Worst month", v => pct(v) + " a year"], mdd: ["Max drawdown", v => pct(v, 3)], sharpe: ["Risk-adjusted return", v => v.toFixed(2) + " Sharpe"] };
+      hBars(el.querySelector("#c-score"), Object.keys(PN).filter(k => sc.parts[k] != null).map(k => ({ label: PN[k][0], value: sc.parts[k], color: sc.parts[k] >= 50 ? "var(--pos)" : "var(--neg)", sub: PN[k][1](sc[k]) })),
+        { fmt: v => Math.round(v) + "", median: 50, medianLabel: "category middle", rowH: 26 }); }
+    const QZ = { 1: 3, 2: 1.3, 3: -1.3, 4: -3 }, QN = { 1: "top quartile", 2: "second quartile", 3: "third quartile", 4: "bottom quartile" };
+    heatGrid(el.querySelector("#c-q"), ["1M", "3M", "1Y"].map(k => ({ label: k + " return", cells: f.quartiles.map(w => ({ color: w[k] ? divColor(QZ[w[k].q]) : "var(--grid)",
+      tip: `Week to <b>${fmtDate(w.date)}</b><br>${k} return: ${w[k] ? `rank ${w[k].rank} of ${w[k].count} (${QN[w[k].q]})` : "not enough history"}` })) })),
+      { labelW: 90, first: f.quartiles.length ? fmtDate(f.quartiles[0].date, false) : "", last: f.quartiles.length ? fmtDate(f.quartiles.at(-1).date, false) : "" });
+    const dd = f.drift.duration;
+    lineChart(el.querySelector("#c-dd"), { series: [{ name: "Benchmark", color: "var(--s2)", dash: "5 4", points: dd.filter(p => p.bench != null).map(p => [p.date, p.bench]) },
+      { name: "Fund", color: "var(--s1)", points: dd.map(p => [p.date, p.fund]) }], yFmt: v => v.toFixed(2), height: 140 });
+    if (dd.length < 3) el.querySelector("#c-dd").innerHTML = '<div class="empty">Add earlier factsheet durations under "history" in the holdings file to see the trend.</div>';
+    lineChart(el.querySelector("#c-vr"), { series: [{ name: "Volatility vs median", color: "var(--s1)", points: f.drift.vol_ratio.map(p => [p.date, p.ratio]) }], yFmt: v => v.toFixed(2) + "×", zero: 1, height: 140 });
   },
 
   /* ---------------------------------------------------------- peers */
   v_peers(el) {
+    if (this.state.pmode === "score") return this.v_scorecard(el);
     const D = this.D, cat = D.explorer.find(c => c.category === this.state.cat) || D.explorer[0], P = this.state.cperiod, q = this.state.search.toLowerCase();
     const rows = cat.schemes.filter(s => s.r[P] !== undefined).sort((a, b) => b.r[P] - a.r[P]);
     const vals = rows.map(r => r.r[P]), med = vals.length ? [...vals].sort((a, b) => a - b)[Math.floor(vals.length / 2)] : null;
@@ -485,6 +575,7 @@ const App = {
       <div class="card">
         <div class="bar-head"><div><h3>Peer explorer</h3><div class="hint" style="margin:2px 0 0">Every direct-plan scheme in the category, ranked by ${P === "1Y" ? "1-year return" : "annualised return"}. Bars show the gap to the category median; hover for the return. Your funds are blue.</div></div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            ${this.chips("pmode", [["ret", "Returns"], ["score", "Scorecard"]])}
             <select id="catsel">${D.explorer.map(c => `<option ${c.category === cat.category ? "selected" : ""}>${esc(c.category)}</option>`).join("")}</select>
             ${this.chips("cperiod", [["1W", "1W"], ["1M", "1M"], ["3M", "3M"], ["1Y", "1Y"]])}
             <input type="search" id="psearch" placeholder="Find a scheme" value="${esc(this.state.search)}"></div></div>
@@ -505,6 +596,35 @@ const App = {
       color: r.held ? "var(--s1)" : q && r.name.toLowerCase().includes(q) ? "var(--s4)" : "var(--muted-mark)",
       sub: `Return ${pct(r.r[P])}${P === "1Y" ? "" : " a year"}<br>` + Object.entries(r.r).map(([k, v]) => `${k}: ${pct(v)}`).join(" · ") })),
       { fmt: v => bps(v), rowH: 22, labelW: 260, clamp: robustLimit(rows.map(r => (r.r[P] - med) * 1e4)) });
+  },
+
+  v_scorecard(el) {
+    const D = this.D, cat = D.explorer.find(c => c.category === this.state.cat) || D.explorer[0], q = this.state.search.toLowerCase();
+    const rows = cat.schemes.filter(s => s.sc && s.sc.score != null).sort((a, b) => b.sc.score - a.sc.score), held = rows.filter(r => r.held);
+    const PN = { r1y: "1Y return", r3m: "3M return", consistency: "Consistency", worst1m: "Worst month", mdd: "Drawdown", sharpe: "Risk-adjusted" };
+    el.innerHTML = `
+      <div class="card">
+        <div class="bar-head"><div><h3>Peer scorecard</h3><div class="hint" style="margin:2px 0 0">Every direct-plan scheme with a year of history, scored 0–100 on return, consistency, downside and risk-adjusted return (percentiles within the category). Hover for the breakdown. Use it to shortlist funds and to run the switch test.</div></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            ${this.chips("pmode", [["ret", "Returns"], ["score", "Scorecard"]])}
+            <select id="catsel">${D.explorer.map(c => `<option ${c.category === cat.category ? "selected" : ""}>${esc(c.category)}</option>`).join("")}</select>
+            <input type="search" id="psearch" placeholder="Find a scheme" value="${esc(this.state.search)}"></div></div>
+        <div class="kpis" style="margin:8px 0 6px">
+          <div class="kpi"><div class="lbl">Schemes scored</div><div class="mid">${rows.length}</div></div>
+          <div class="kpi"><div class="lbl">Top scheme</div><div class="mid">${rows[0] ? rows[0].sc.score : "–"}</div><div class="lbl">${esc(trunc(rows[0]?.name || "", 32))}</div></div>
+          ${held.map(h => `<div class="kpi" style="border-color:var(--s1)"><div class="lbl">${esc(trunc(h.name, 30))}</div><div class="mid">${h.sc.score} <span class="lbl">#${h.sc.score_rank} of ${rows.length}</span></div><div class="lbl">${h.sc.score_rank <= rows.length / 4 ? "Top quartile" : h.sc.score_rank > rows.length * 3 / 4 ? "Bottom quartile: switch candidate" : "Middle half"}</div></div>`).join("")}
+        </div>
+        <div class="chart" id="c-sc"></div>
+        <div class="legend"><span><i class="sq" style="background:var(--s1)"></i>Your fund</span><span><i class="sq" style="background:var(--s4)"></i>Search match</span><span><i class="sq" style="background:var(--muted-mark)"></i>Other schemes</span></div>
+      </div>`;
+    this.bindChips(el);
+    el.querySelector("#catsel").onchange = e => this.set("cat", e.target.value);
+    el.querySelector("#psearch").oninput = e => { this.state.search = e.target.value; this.show("peers"); const n = document.getElementById("psearch"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); };
+    if (!rows.length) { el.querySelector("#c-sc").innerHTML = '<div class="empty">Not enough schemes with a year of history in this category.</div>'; return; }
+    hBars(el.querySelector("#c-sc"), rows.map((r, i) => ({ label: `${i + 1}. ${r.name}`, value: r.sc.score, bold: r.held,
+      color: r.held ? "var(--s1)" : q && r.name.toLowerCase().includes(q) ? "var(--s4)" : "var(--muted-mark)",
+      sub: Object.entries(PN).map(([k, n]) => `${n}: <b>${r.sc.parts[k] ?? "–"}</b>`).join(" · ") + `<br>1Y ${pct(r.sc.r1y)} · volatility ${pct(r.sc.vol, 2)} · max drawdown ${pct(r.sc.mdd, 3)}` })),
+      { fmt: v => v + "", rowH: 22, labelW: 260, median: 50, medianLabel: "50" });
   },
 
   /* ---------------------------------------------------------- market */
@@ -556,7 +676,13 @@ const App = {
           <table class="mini" style="margin-top:12px"><tr><th>Fund</th><th>Duration</th><th>Weight</th><th>Per 10 bps</th></tr>
           ${D.funds.map(f => `<tr><td>${esc(f.name)}</td><td>${f.mod_duration_yrs ?? "–"}</td><td>${pct(f.weight, 1)}</td><td class="neg">${rsS(-(f.mod_duration_yrs || 0) * 10 / 1e4 * f.mv, true)}</td></tr>`).join("")}</table>
           <div class="lbl" style="margin-top:6px">Per 10 bps = loss if yields rise 10 bps.</div></div>
-      </div>`;
+      </div>
+      <div class="card" style="margin-top:14px"><h3>Is risk rising?</h3><div class="hint">Month by month for today's holdings. Rate risk = loss if yields rise 50 bps (uses each month's factsheet duration). Bad-month shortfall = how much less a bad month (worst 5% of 1-month windows over the prior 6 months) earns than a normal month.</div>
+        <div class="grid g2">
+          <div><div class="lbl">Loss if yields rise 50 bps</div><div class="chart" id="c-rr1"></div></div>
+          <div><div class="lbl">Bad-month shortfall vs a normal month</div><div class="chart" id="c-rr2"></div></div>
+        </div>
+        <div class="lbl" style="margin-top:10px">Bad-month shortfall by fund, now</div><div class="chart" id="c-rr3"></div></div>`;
     const draw = () => hBars(el.querySelector("#c-shift"), D.funds.map(f => ({ label: f.name, value: impact(f), color: impact(f) >= 0 ? "var(--pos)" : "var(--neg)" })).sort((a, b) => a.value - b.value), { fmt: v => rsS(v, true) });
     draw();
     el.querySelector("#shift").addEventListener("input", e => { const v = +e.target.value; this.state.shift = v;
@@ -565,6 +691,10 @@ const App = {
       const tv = el.querySelector("#totv"); tv.textContent = rsS(t, true); tv.className = "big " + cls(t);
       tv.parentElement.nextElementSibling.querySelector(".mid").textContent = pct(t / B.mv, 2, true);
       hBars(el.querySelector("#c-shift"), D.funds.map(f => { const x = -(f.mod_duration_yrs || 0) * v / 1e4 * f.mv; return { label: f.name, value: x, color: x >= 0 ? "var(--pos)" : "var(--neg)" }; }).sort((a, b) => a.value - b.value), { fmt: x => rsS(x, true) }); });
+    const RR = D.rising_risk || [], last = RR.at(-1) || {};
+    lineChart(el.querySelector("#c-rr1"), { series: [{ name: "Loss if yields +50 bps", color: "var(--s1)", points: RR.map(p => [p.date, Math.abs(p.rate50)]) }], yFmt: v => rsS(v), height: 170, area: true });
+    lineChart(el.querySelector("#c-rr2"), { series: [{ name: "Bad-month shortfall", color: "var(--s2)", points: RR.filter(p => p.shortfall_inr != null).map(p => [p.date, p.shortfall_inr]) }], yFmt: v => rsS(v), height: 170, area: true });
+    hBars(el.querySelector("#c-rr3"), D.funds.map((f, i) => ({ label: f.name, value: (last.shortfall_by_fund || {})[f.code] ?? 0, color: "var(--s2)", onClick: () => this.openFund(i) })).sort((a, b) => b.value - a.value), { fmt: v => rsS(v) });
     hBars(el.querySelector("#c-dur"), D.funds.map((f, i) => ({ label: f.name, value: f.weight * (f.mod_duration_yrs || 0), color: "var(--s1)", sub: `${pct(f.weight, 1)} × ${f.mod_duration_yrs ?? 0} yrs`, onClick: () => this.openFund(i) })).sort((a, b) => b.value - a.value), { fmt: v => v.toFixed(2) + " yrs" });
   },
 

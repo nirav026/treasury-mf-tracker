@@ -91,6 +91,7 @@ def parse_amfi(text: str):
     """Yield dicts from either the NAVAll file or the history report.
     The category comes from the 'Open Ended Schemes(...)' header lines."""
     cat = None
+    amc = ""
     cols = None
     for raw in text.splitlines():
         line = raw.strip()
@@ -104,6 +105,9 @@ def parse_amfi(text: str):
             cat = canon_cat(m.group(2))
             continue
         parts = line.split(";")
+        if len(parts) == 1 and "Mutual Fund" in line:
+            amc = line  # AMC name line, e.g. "HDFC Mutual Fund"
+            continue
         if cols is None or len(parts) != len(cols) or not parts[0].strip().isdigit():
             continue
         row = dict(zip(cols, parts))
@@ -122,6 +126,7 @@ def parse_amfi(text: str):
             "nav": nav,
             "date": d,
             "cat": cat or "",
+            "amc": amc,
         }
 
 

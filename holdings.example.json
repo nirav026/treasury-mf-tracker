@@ -1,30 +1,156 @@
 {
-  "_note": "SAMPLE portfolio for testing. Replace with real holdings via the HOLDINGS_JSON secret (see README). YTM, duration and expense figures here are illustrative, not from factsheets.",
+  "_note": "SAMPLE portfolio for testing. Replace with real holdings via the HOLDINGS_JSON secret (see README). YTM, duration and expense figures here are illustrative, not from factsheets. 'history' holds earlier monthly factsheet figures (for style drift and risk trends); also illustrative here.",
   "portfolio_name": "Sample treasury book",
   "settings": {
     "debt_tax_pct": 25.17,
     "arbitrage_stcg_pct": 20,
     "alert_gap_bps_short": 25,
-    "alert_gap_bps_other": 100
+    "alert_gap_bps_other": 100,
+    "fd_rate_pct": 6.75,
+    "hurdle_rate_pct": 6.5
   },
   "funds": [
-    {"scheme_code": 119091, "label": "HDFC Liquid", "units": 17642, "cost_inr": 98500000,
-     "mod_duration_yrs": 0.12, "ytm_pct": 6.15, "expense_ratio_pct": 0.20, "factsheet_date": "2026-11-30",
-     "benchmark": "CRISIL Liquid Debt A-I Index", "benchmark_duration_yrs": 0.10},
-    {"scheme_code": 119833, "label": "SBI Overnight", "units": 11003, "cost_inr": 49200000,
-     "mod_duration_yrs": 0.003, "ytm_pct": 5.95, "expense_ratio_pct": 0.10, "factsheet_date": "2026-11-30",
-     "benchmark": "CRISIL Liquid Overnight Index", "benchmark_duration_yrs": 0.003},
-    {"scheme_code": 120211, "label": "ICICI Pru Money Market", "units": 189726, "cost_inr": 78000000,
-     "mod_duration_yrs": 0.45, "ytm_pct": 6.55, "expense_ratio_pct": 0.21, "factsheet_date": "2026-11-30",
-     "benchmark": "NIFTY Money Market Index A-I", "benchmark_duration_yrs": 0.40},
-    {"scheme_code": 119771, "label": "Kotak Arbitrage", "units": 1365685, "cost_inr": 57000000,
-     "mod_duration_yrs": null, "ytm_pct": null, "expense_ratio_pct": 0.44, "factsheet_date": "2026-11-30",
-     "benchmark": "NIFTY 50 Arbitrage Index", "benchmark_duration_yrs": null},
-    {"scheme_code": 120754, "label": "ICICI Pru Short Term", "units": 560336, "cost_inr": 37500000,
-     "mod_duration_yrs": 2.10, "ytm_pct": 7.05, "expense_ratio_pct": 0.45, "factsheet_date": "2026-11-30",
-     "benchmark": "NIFTY Short Duration Debt Index A-II", "benchmark_duration_yrs": 2.00},
-    {"scheme_code": 128629, "label": "HDFC Banking & PSU", "units": 1171519, "cost_inr": 28400000,
-     "mod_duration_yrs": 3.20, "ytm_pct": 6.95, "expense_ratio_pct": 0.39, "factsheet_date": "2026-11-30",
-     "benchmark": "NIFTY Banking & PSU Debt Index A-II", "benchmark_duration_yrs": 2.80}
+    {
+      "scheme_code": 119091,
+      "label": "HDFC Liquid",
+      "units": 17642,
+      "cost_inr": 98500000,
+      "mod_duration_yrs": 0.12,
+      "ytm_pct": 6.15,
+      "expense_ratio_pct": 0.2,
+      "factsheet_date": "2026-11-30",
+      "benchmark": "CRISIL Liquid Debt A-I Index",
+      "benchmark_duration_yrs": 0.1,
+      "history": [
+        {
+          "date": "2026-08-31",
+          "mod_duration_yrs": 0.11
+        },
+        {
+          "date": "2026-09-30",
+          "mod_duration_yrs": 0.12
+        },
+        {
+          "date": "2026-10-31",
+          "mod_duration_yrs": 0.12
+        }
+      ]
+    },
+    {
+      "scheme_code": 119833,
+      "label": "SBI Overnight",
+      "units": 11003,
+      "cost_inr": 49200000,
+      "mod_duration_yrs": 0.003,
+      "ytm_pct": 5.95,
+      "expense_ratio_pct": 0.1,
+      "factsheet_date": "2026-11-30",
+      "benchmark": "CRISIL Liquid Overnight Index",
+      "benchmark_duration_yrs": 0.003,
+      "history": [
+        {
+          "date": "2026-08-31",
+          "mod_duration_yrs": 0.003
+        },
+        {
+          "date": "2026-09-30",
+          "mod_duration_yrs": 0.003
+        },
+        {
+          "date": "2026-10-31",
+          "mod_duration_yrs": 0.003
+        }
+      ]
+    },
+    {
+      "scheme_code": 120211,
+      "label": "ICICI Pru Money Market",
+      "units": 189726,
+      "cost_inr": 78000000,
+      "mod_duration_yrs": 0.45,
+      "ytm_pct": 6.55,
+      "expense_ratio_pct": 0.21,
+      "factsheet_date": "2026-11-30",
+      "benchmark": "NIFTY Money Market Index A-I",
+      "benchmark_duration_yrs": 0.4,
+      "history": [
+        {
+          "date": "2026-08-31",
+          "mod_duration_yrs": 0.42
+        },
+        {
+          "date": "2026-09-30",
+          "mod_duration_yrs": 0.44
+        },
+        {
+          "date": "2026-10-31",
+          "mod_duration_yrs": 0.46
+        }
+      ]
+    },
+    {
+      "scheme_code": 119771,
+      "label": "Kotak Arbitrage",
+      "units": 1365685,
+      "cost_inr": 57000000,
+      "mod_duration_yrs": null,
+      "ytm_pct": null,
+      "expense_ratio_pct": 0.44,
+      "factsheet_date": "2026-11-30",
+      "benchmark": "NIFTY 50 Arbitrage Index",
+      "benchmark_duration_yrs": null
+    },
+    {
+      "scheme_code": 120754,
+      "label": "ICICI Pru Short Term",
+      "units": 560336,
+      "cost_inr": 37500000,
+      "mod_duration_yrs": 2.1,
+      "ytm_pct": 7.05,
+      "expense_ratio_pct": 0.45,
+      "factsheet_date": "2026-11-30",
+      "benchmark": "NIFTY Short Duration Debt Index A-II",
+      "benchmark_duration_yrs": 2.0,
+      "history": [
+        {
+          "date": "2026-08-31",
+          "mod_duration_yrs": 1.95
+        },
+        {
+          "date": "2026-09-30",
+          "mod_duration_yrs": 2.0
+        },
+        {
+          "date": "2026-10-31",
+          "mod_duration_yrs": 2.05
+        }
+      ]
+    },
+    {
+      "scheme_code": 128629,
+      "label": "HDFC Banking & PSU",
+      "units": 1171519,
+      "cost_inr": 28400000,
+      "mod_duration_yrs": 3.2,
+      "ytm_pct": 6.95,
+      "expense_ratio_pct": 0.39,
+      "factsheet_date": "2026-11-30",
+      "benchmark": "NIFTY Banking & PSU Debt Index A-II",
+      "benchmark_duration_yrs": 2.8,
+      "history": [
+        {
+          "date": "2026-08-31",
+          "mod_duration_yrs": 2.4
+        },
+        {
+          "date": "2026-09-30",
+          "mod_duration_yrs": 2.7
+        },
+        {
+          "date": "2026-10-31",
+          "mod_duration_yrs": 3.0
+        }
+      ]
+    }
   ]
 }
