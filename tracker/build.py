@@ -44,6 +44,15 @@ def is_growth(r):
     return "growth" in s and not any(k in s for k in ("idcw", "dividend", "bonus"))
 
 
+SPECIAL = ("unclaimed", "i.e.f", "ief", "segregat", "investor education", "brokerage", "refund")
+
+
+def is_special(r):
+    """Unclaimed-redemption, investor-education and segregated plans: not real peers."""
+    s = (r["name"] + " " + r["plan"] + " " + r["option"]).lower()
+    return any(k in s for k in SPECIAL)
+
+
 def is_direct(r):
     return "direct" in (r["plan"] + " " + r["name"]).lower()
 
@@ -96,6 +105,22 @@ class NavStore:
                     if d >= cutoff:
                         w.writerow([d.isoformat(), c, self.series[c][d]])
         self._idx = {}
+
+    def peer_ok(self, code):
+        """Eligible as a peer: growth option, not a special plan, and the
+        main code when AMFI lists several codes under one identical name."""
+        if not hasattr(self, "_peer_ok"):
+            groups = {}
+            for c, sc in self.schemes.items():
+                if is_growth(sc) and not is_special(sc):
+                    groups.setdefault((sc["cat"], sc["name"].strip().lower(), sc["direct"]), []).append(c)
+            ok = set()
+            for codes in groups.values():
+                live = [c for c in codes if self.series.get(c)]
+                if live:  # keep the code with the most NAV history, then the oldest code
+                    ok.add(sorted(live, key=lambda c: (-len(self.series[c]), c))[0])
+            self._peer_ok = ok
+        return code in self._peer_ok
 
     def sorted(self, code):
         if not hasattr(self, "_idx"):
@@ -230,7 +255,7 @@ def market_snapshot(m, asof):
             "chg": (last_v - prev[1]) if prev else None,
             "chg_1w": m_change(m, name, last_d - dt.timedelta(days=7), last_d),
             "chg_1m": m_change(m, name, last_d - dt.timedelta(days=30), last_d),
-            "history": [[d.isoformat(), v] for d, v in zip(ds[-90:], vs[-90:])],
+            "history": [[d.isoformat(), v] for d, v in zip(ds[-400:], vs[-400:])],
         }
     exp = m.get("fut_expiry", {})
     if exp:
@@ -253,7 +278,7 @@ def ret(store, code, start, end):
 def peers_of(store, code):
     s = store.schemes[code]
     return [c for c, p in store.schemes.items()
-            if p["cat"] == s["cat"] and p["direct"] == s["direct"] and is_growth(p)]
+            if p["cat"] == s["cat"] and p["direct"] == s["direct"] and (store.peer_ok(c) or c == code)]
 
 
 def period_start(end, days, store=None, code=None):
@@ -461,7 +486,7 @@ def analyse(holdings, store, m):
 
 def arbitrage_vs_liquid(store, m, settings, asof):
     def cat_median(cat, start, end):
-        codes = [c for c, p in store.schemes.items() if p["cat"] == cat and p["direct"] and is_growth(p)]
+        codes = [c for c, p in store.schemes.items() if p["cat"] == cat and p["direct"] and store.peer_ok(c)]
         rs = [ret(store, c, start, end) for c in codes]
         rs = [r["abs"] for r in rs if r and r["days"] >= 20]
         return (statistics.median(rs), len(rs)) if rs else (None, 0)
@@ -515,7 +540,12 @@ def brief(asof, funds, book, alerts, mkt, arb, settings):
     if not reds and not ambers:
         lines.append("No alerts: every fund behaved within its normal range.")
     else:
-        lines.append(f"{len(reds)} red and {len(ambers)} amber alert(s); see Alerts.")
+        parts = []
+        if reds:
+            parts.append(f"{len(reds)} need action")
+        if ambers:
+            parts.append(f"{len(ambers)} to watch")
+        lines.append("Alerts: " + " and ".join(parts) + " (" + ", ".join(sorted({a['fund'] for a in reds + ambers})) + ").")
     parts = []
     if "y10" in mkt and mkt["y10"]["chg"] is not None:
         parts.append(f"10-year G-sec {mkt['y10']['value']:.2f}% ({mkt['y10']['chg']*100:+.0f} bps)")
@@ -539,6 +569,105 @@ def brief(asof, funds, book, alerts, mkt, arb, settings):
 
 
 # =========================================================== encryption
+# ======================================================= chart series
+def short_name(name):
+    """'HDFC Liquid Fund - Direct Plan - Growth' -> 'HDFC Liquid Fund'."""
+    n = name.split(" - ")[0]
+    for cut in ("(Formerly", "(formerly", "(Erstwhile", "(erstwhile", "(no. of"):
+        n = n.split(cut)[0]
+    return n.strip().rstrip("-").strip()
+
+
+def index_series(store, codes, start, end):
+    """Value of 100 invested at start, on every date with data, for one code
+    (list of one) or the median across several codes."""
+    dates = sorted({d for c in codes for d in store.series.get(c, {}) if start <= d <= end})
+    base = {c: store.on(c, start, max_gap=7) for c in codes}
+    base = {c: b[1] for c, b in base.items() if b}
+    out = []
+    for d in dates:
+        vals = []
+        for c, b in base.items():
+            p = store.on(c, d, max_gap=4)
+            if p:
+                vals.append(p[1] / b * 100)
+        if vals:
+            out.append([d.isoformat(), round(statistics.median(vals), 4)])
+    return out
+
+
+def chart_data(holdings, store, funds, book, asof, settings):
+    start90 = asof - dt.timedelta(days=91)
+    units = {f["code"]: f["units"] for f in funds}
+    # book value history (units held constant)
+    dates = sorted({d for c in units for d in store.series.get(c, {}) if start90 <= d <= asof})
+    hist = []
+    for d in dates:
+        vals = [store.on(c, d, max_gap=4) for c in units]
+        if all(vals):
+            hist.append([d.isoformat(), round(sum(units[c] * v[1] for c, v in zip(units, vals)), 2)])
+    book["history"] = hist
+    # per fund: indexed growth vs category median, weekly rank history
+    for f in funds:
+        peers = peers_of(store, f["code"])
+        f["growth"] = {"fund": index_series(store, [f["code"]], start90, asof),
+                       "median": index_series(store, peers, start90, asof)}
+        rh = []
+        for k in range(11, -1, -1):
+            e = asof - dt.timedelta(days=7 * k)
+            p = peer_table_one(store, f["code"], e, 30)
+            if p:
+                rh.append({"date": e.isoformat(), "rank": p[0], "count": p[1]})
+        f["rank_history"] = rh
+    # every tracked category, direct plans: returns for the peer explorer
+    held = {f["code"] for f in funds}
+    cats = {}
+    for c, s in store.schemes.items():
+        if s["direct"] and (store.peer_ok(c) or c in held):
+            cats.setdefault(s["cat"], []).append(c)
+    explorer = []
+    for cat, codes in sorted(cats.items()):
+        rows = []
+        for c in codes:
+            r = {}
+            for lbl, days in [("1W", 7), ("1M", 30), ("3M", 91), ("1Y", 365)]:
+                x = ret(store, c, asof - dt.timedelta(days=days), asof)
+                if x and x["days"] >= days * 0.7:
+                    r[lbl] = round(x["ann"] if days <= 91 else x["abs"], 6)
+            if r:
+                rows.append({"code": c, "name": short_name(store.schemes[c]["name"]), "r": r, "held": c in held})
+        if len(rows) >= 3:
+            explorer.append({"category": cat.split(" - ")[-1], "schemes": rows})
+    # arbitrage vs liquid: rolling 4-week returns after tax, weekly points
+    debt_tax = settings.get("debt_tax_pct", 25.17) / 100
+    arb_tax = settings.get("arbitrage_stcg_pct", 20) / 100
+    def cmed(cat, s, e):
+        rs = [ret(store, c, s, e) for c, p in store.schemes.items() if p["cat"] == cat and p["direct"] and store.peer_ok(c)]
+        rs = [x["abs"] for x in rs if x and x["days"] >= 20]
+        return statistics.median(rs) * 365 / 28 if rs else None
+    arb_series = []
+    for k in range(10, -1, -1):
+        e = asof - dt.timedelta(days=7 * k)
+        s = e - dt.timedelta(days=28)
+        lq, ab = cmed("Debt Scheme - Liquid Fund", s, e), cmed("Hybrid Scheme - Arbitrage Fund", s, e)
+        if lq is not None and ab is not None:
+            arb_series.append({"date": e.isoformat(), "liquid": lq * (1 - debt_tax), "arb": ab * (1 - arb_tax)})
+    return explorer, arb_series
+
+
+def peer_table_one(store, code, end, days):
+    rows = []
+    for p in peers_of(store, code):
+        r = ret(store, p, end - dt.timedelta(days=days), end)
+        if r and r["days"] >= days * 0.7:
+            rows.append((p, r["ann"]))
+    rows.sort(key=lambda x: x[1], reverse=True)
+    for i, (p, _) in enumerate(rows):
+        if p == code:
+            return i + 1, len(rows)
+    return None
+
+
 def encrypt(payload: bytes, passphrase: str) -> dict:
     from cryptography.hazmat.primitives import hashes
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -587,7 +716,10 @@ def main():
     settings = holdings.get("settings", {})
     arb = arbitrage_vs_liquid(store, m, settings, asof)
     events = window_events(load_json(ROOT / "events.json", []), asof)
+    explorer, arb["series"] = chart_data(holdings, store, funds, book, asof, settings)
+    all_events = load_json(ROOT / "events.json", [])
     payload = {
+        "explorer": explorer, "all_events": all_events,
         "generated": dt.datetime.now(S.IST).isoformat(timespec="minutes"),
         "asof": asof.isoformat(), "sample": sample,
         "portfolio_name": holdings.get("portfolio_name", "Treasury book"),
