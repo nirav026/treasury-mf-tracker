@@ -69,6 +69,16 @@ main { max-width: 1180px; margin: 0 auto; padding: 16px 14px 60px; }
 .alert:first-child { border-top: 0; }
 .callout { background: var(--accent-bg); border-radius: 8px; padding: 8px 12px; margin: 4px 0 8px; font-size: 13px; }
 .evid { margin-top: 10px; font-size: 13px; line-height: 1.6; } .evid a { color: var(--text-primary); }
+.hm { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.hm th { font-weight: 600; color: var(--text-secondary); text-align: center; padding: 4px 3px; white-space: nowrap; }
+.hm th:first-child, .hm td:first-child { text-align: left; }
+.hm td { padding: 3px; text-align: center; border-top: 1px solid var(--line); }
+.hm tr.fr { cursor: pointer; } .hm tr.fr:hover td { background: var(--surface-2); }
+.hcell { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; height: 22px; border-radius: 6px; font-weight: 700; font-size: 11.5px; }
+.scroll-x { overflow-x: auto; }
+.checks .ck { display: grid; grid-template-columns: 80px 120px 1fr; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 13px; align-items: start; }
+@media (max-width: 560px) { .checks .ck { grid-template-columns: 70px 1fr; } .checks .ck .d { grid-column: 1 / -1; } }
+input[type=range].wide { width: 100%; }
 .badge { flex: none; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 10px; height: fit-content; }
 .badge.mkt { background: var(--s1); color: #fff; } .badge.red { background: var(--critical); color: #fff; } .badge.amber { background: var(--warning); color: #191919; } .badge.info { background: var(--grid); color: var(--text-primary); }
 .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--text-secondary); margin-top: 6px; }
@@ -222,7 +232,7 @@ function lineChart(el, { series, yFmt = v => v.toFixed(2), height = 220, events 
   if (zero !== null) s += `<line x1="${L}" x2="${W - R}" y1="${Y(zero)}" y2="${Y(zero)}" style="stroke:var(--text-secondary)" stroke-dasharray="3 3"/>`;
   const nx = Math.max(1, Math.min(5, Math.floor((W - L) / 110), nDates - 1));
   for (let i = 0; i <= nx; i++) { const t = x0 + (x1 - x0) * i / nx; const d = new Date(t);
-    s += `<text x="${X(t)}" y="${H - 6}" text-anchor="${i === 0 ? "start" : i === nx ? "end" : "middle"}">${d.getDate()} ${MON[d.getMonth()]}</text>`; }
+    s += `<text x="${X(t)}" y="${H - 6}" text-anchor="${i === 0 ? "start" : i === nx ? "end" : "middle"}">${x1 - x0 > 300 * 864e5 ? MON[d.getMonth()] + " " + String(d.getFullYear()).slice(2) : d.getDate() + " " + MON[d.getMonth()]}</text>`; }
   events.filter(e => { const t = pd(e.date).getTime(); return t >= x0 && t <= x1; }).forEach((e, i) => {
     const x = X(pd(e.date).getTime());
     s += `<line class="ev" data-i="${i}" x1="${x}" x2="${x}" y1="${T}" y2="${H - B}" style="stroke:var(--text-secondary)" stroke-dasharray="2 3" opacity=".7"/>
@@ -364,15 +374,37 @@ const divColor = (z, cap = 3) => { if (nz(z)) return "var(--grid)"; const a = Ma
 const KIND = { normal: ["info", "Normal"], market: ["mkt", "Market-driven"], fund: ["amber", "Fund-specific"] };
 const kindBadge = k => k ? `<span class="badge ${KIND[k][0]}">${KIND[k][1]}</span>` : "";
 
+/* ---- switch test (mirror of tracker/v3.py evaluate) */
+const taxRate = (rule, age) => rule.kind === "debt" ? rule.rate : age >= rule.lt_days ? rule.ltcg : rule.stcg;
+const loadPct = (load, age) => { for (const t of [...load.tiers].sort((a, b) => a.max_days - b.max_days)) if (age < t.max_days) return t.pct / 100; return 0; };
+function evalSwitch(lots, load, rule, rf, rt, months) {
+  const h = months / 12, days = Math.round(months * 365 / 12), sum = fn => lots.reduce((a, l) => a + fn(l), 0);
+  const term = (v, basis, ageEnd, r) => { const e = v * Math.pow(1 + r, h); return e - taxRate(rule, ageEnd) * Math.max(0, e - basis); };
+  const stay = sum(l => term(l.value, l.cost, l.age_days + days, rf)), ideal = sum(l => term(l.value, l.cost, l.age_days + days, rt));
+  const loadAmt = sum(l => l.value * loadPct(load, l.age_days));
+  const taxNow = sum(l => taxRate(rule, l.age_days) * Math.max(0, l.value * (1 - loadPct(load, l.age_days)) - l.cost));
+  const vNew = sum(l => l.value) - loadAmt - taxNow, sw = term(vNew, vNew, days, rt);
+  const loadEff = -loadAmt * Math.pow(1 + rt, h) * (1 - taxRate(rule, days));
+  return { stay, sw, net: sw - stay, edge: ideal - stay, load_effect: loadEff, tax_effect: sw - ideal - loadEff, load_now: loadAmt, tax_now: taxNow };
+}
+function switchRates(sw, c, mode) {
+  const o = sw.own;
+  if (mode === "1y") return [o.r1y, c.r1y];
+  if (mode === "6m") return [o.r6m, c.r6m];
+  return [o.r1y, o.r1y + Math.min(c.r1y - o.r1y, c.r6m - o.r6m)];
+}
+const HSTAT = { ok: ["var(--good)", "✓", "OK"], amber: ["var(--warning)", "▲", "Watch"], red: ["var(--critical)", "●", "Act"], na: ["var(--muted-mark)", "–", "n/a"] };
+const HSHORT = { nav: "NAV", peers: "Peers", quartile: "Quartile", scorecard: "Score", drift: "Drift", earning: "Yield", aum: "AUM", switch: "Switch", data: "Data" };
+
 /* ================================================================ app */
 const SERIES = ["var(--s1)", "var(--s2)", "var(--s3)", "var(--s4)", "var(--s5)", "var(--s6)"];
 const STATUS = { red: ["var(--critical)", "Act"], amber: ["var(--warning)", "Watch"], ok: ["var(--good)", "OK"] };
 const App = {
-  D: null, state: { tab: "overview", period: "1D", fund: 0, fperiod: "1M", cat: null, cperiod: "1M", search: "", mrange: 90, shift: 50, tag: "All", dperiod: "1D", etax: "post", pmode: "ret" },
+  D: null, state: { tab: "overview", period: "1D", fund: 0, fperiod: "1M", cat: null, cperiod: "1M", search: "", mrange: 90, shift: 50, tag: "All", dperiod: "1D", etax: "post", pmode: "ret", swc: 0, swmode: "cons", swm: 12 },
   start(D) {
     this.D = D;
     D.funds.forEach(f => { const a = D.alerts.filter(x => x.fund === f.name);
-      f.status = a.some(x => x.level === "red") ? "red" : a.some(x => x.level === "amber") ? "amber" : "ok"; f.alerts = a; });
+      f.status = f.health ? f.health.status : a.some(x => x.level === "red") ? "red" : a.some(x => x.level === "amber") ? "amber" : "ok"; f.alerts = a; });
     const held = D.funds[0] && D.explorer.find(c => c.category === D.funds[0].category);
     this.state.cat = (held || D.explorer[0] || {}).category;
     const h = location.hash.slice(1); if (h) this.state.tab = h;
@@ -444,7 +476,10 @@ const App = {
             <div><div class="mid">${trepsRef ? (this.state.etax === "post" ? trepsRef.post_tax : trepsRef.value).toFixed(2) + "%" : "–"}</div><div class="lbl">Overnight TREPS ${this.state.etax === "post" ? "after" : "before"} tax</div></div></div>
           <div class="chart" id="c-earn"></div></div>
       </div>
-      <div class="card" style="margin-top:14px"><h3>Fund health</h3><div class="hint">Status from today's alerts. The line shows how far each fund is ahead of (above zero) or behind (below zero) its category median over 3 months. Click a fund for details.</div>
+      <div class="card" style="margin-top:14px"><h3>Health check</h3><div class="hint">Every check for every fund. Overall status is the worst check. Hover a cell for the reason; click a fund for details.</div>
+        <div class="scroll-x" id="hmatrix"></div>
+        <div class="legend">${["ok", "amber", "red", "na"].map(k => `<span><span class="hcell" style="background:${HSTAT[k][0]};color:${k === "amber" ? "#191919" : "#fff"};min-width:22px;height:18px">${HSTAT[k][1]}</span> ${HSTAT[k][2]}</span>`).join("")}</div></div>
+      <div class="card" style="margin-top:14px"><h3>Fund health</h3><div class="hint">Status from the health check. The line shows how far each fund is ahead of (above zero) or behind (below zero) its category median over 3 months. Click a fund for details.</div>
           <div class="grid g3" id="fundcards"></div></div>
       </div>`;
     this.bindChips(el);
@@ -463,6 +498,13 @@ const App = {
     D.funds.forEach((f, i) => lineChart(fc.querySelector("#spk-" + i), { series: [{ name: "Ahead of median", color: "var(--s1)", points: relGrowth(f) }],
       yFmt: (v, t) => t ? bps(v) : "", height: 64, zero: 0, area: true }));
     fc.querySelectorAll("svg text").forEach(t => t.remove());
+    const fh = D.funds.filter(f => f.health);
+    if (fh.length) { const keys = fh[0].health.checks.map(c => c.key), cell = (st, extra = "") => `<span class="hcell" style="background:${HSTAT[st][0]};color:${st === "amber" ? "#191919" : "#fff"}" ${extra}>${HSTAT[st][1]}</span>`;
+      el.querySelector("#hmatrix").innerHTML = `<table class="hm"><tr><th>Fund</th><th>Overall</th>${keys.map(k => `<th>${HSHORT[k] || k}</th>`).join("")}</tr>
+        ${fh.map(f => `<tr class="fr" data-i="${D.funds.indexOf(f)}"><td><b>${esc(f.name)}</b></td><td>${cell(f.health.status)}</td>${f.health.checks.map((c, j) => `<td>${cell(c.status, `data-c="${j}"`)}</td>`).join("")}</tr>`).join("")}</table>`;
+      el.querySelectorAll("#hmatrix tr.fr").forEach(tr => { const f = D.funds[+tr.dataset.i]; tr.onclick = () => this.openFund(+tr.dataset.i);
+        tr.querySelectorAll("[data-c]").forEach(sp => { const c = f.health.checks[+sp.dataset.c];
+          sp.addEventListener("mousemove", e => showTip(e, `<b>${esc(f.name)}</b> · ${esc(c.name)}<br>${HSTAT[c.status][2]}<br>${c.detail.map(esc).join("<br>")}`)); sp.addEventListener("mouseleave", hideTip); }); }); }
     const HM = D.heatmap || [], cells = HM.flatMap(r => r.cells);
     heatGrid(el.querySelector("#c-heat"), HM.map(r => ({ label: r.category.replace(" Fund", ""), cells: r.cells.map(c => ({ color: divColor(c.z),
       tip: `<b>${esc(r.category)}</b> · ${fmtDate(c.date)}<br>Median fund earned ${(c.bps * 3.65).toFixed(2)}% a year-equivalent<br>Usual: ${(c.normal_bps * 3.65).toFixed(2)}% · ${Math.abs(c.z) >= 2 ? "<b>unusual</b>" : "normal"} (${c.z > 0 ? "+" : ""}${c.z.toFixed(1)} sd)` })) })),
@@ -493,6 +535,22 @@ const App = {
         <div class="kpi"><div class="lbl">1M rank</div><div class="mid">${p1.rank || "–"} <span class="lbl">of ${p1.count || "–"}</span></div><div class="lbl">${p1.rank_1w_ago ? (p1.rank < p1.rank_1w_ago ? `<span class="pos">▲ ${p1.rank_1w_ago - p1.rank}</span>` : p1.rank > p1.rank_1w_ago ? `<span class="neg">▼ ${p1.rank - p1.rank_1w_ago}</span>` : "unchanged") + " in a week" : ""}</div></div>
         <div class="kpi"><div class="lbl">Status</div><div class="mid"><span class="status" style="font-size:15px"><span class="dot" style="background:${col}"></span>${lab}</span></div><div class="lbl">${f.alerts.length ? f.alerts.length + " alert(s) below" : "No alerts"}</div></div>
       </div>
+      <div class="grid g2" style="margin-bottom:14px">
+        <div class="card"><h3>Health check <span class="status" style="margin-left:6px"><span class="dot" style="background:${col}"></span>${lab}</span></h3>
+          <div class="hint">${f.health && f.health.reasons.length ? "Needs attention on: " + esc(f.health.reasons.join(", ")) + "." : "All checks pass."}</div>
+          <div class="checks">${(f.health ? f.health.checks : []).map(c => `<div class="ck"><div><span class="hcell" style="background:${HSTAT[c.status][0]};color:${c.status === "amber" ? "#191919" : "#fff"};padding:0 6px">${HSTAT[c.status][1]} ${HSTAT[c.status][2]}</span></div><div><b>${esc(c.name)}</b></div><div class="d lbl">${c.detail.map(esc).join("<br>")}</div></div>`).join("")}</div></div>
+        <div class="card" id="swcard"><div class="bar-head"><h3>Switch test</h3>${this.chips("swmode", [["cons", "Conservative"], ["1y", "Last 1 year"], ["6m", "Last 6 months"]])}</div>
+          <div class="hint">What you would have at the horizon if you moved this holding to a higher-scoring peer today, after exit load and tax on each lot, against staying put. Expected returns come from past returns (conservative = the smaller of the 1-year and 6-month edges).</div>
+          <div id="swbody"></div></div>
+      </div>
+      ${f.aum ? `<div class="card" style="margin-bottom:14px"><h3>Fund size (AUM)</h3><div class="hint">Quarterly average AUM from AMFI, whole scheme (all plans). Sharp outflows can force an arbitrage fund to unwind positions at poor prices.</div>
+        <div class="kpis" style="margin:6px 0">
+          <div class="kpi"><div class="lbl">Latest quarter (${fmtDate(f.aum.series.at(-1).period, true)})</div><div class="mid">₹${Math.round(f.aum.series.at(-1).aum_cr).toLocaleString("en-IN")} Cr</div></div>
+          <div class="kpi"><div class="lbl">Change on quarter</div><div class="mid ${cls(f.aum.qoq)}">${pct(f.aum.qoq, 1, true)}</div></div>
+          <div class="kpi"><div class="lbl">Change on year</div><div class="mid ${cls(f.aum.yoy)}">${pct(f.aum.yoy, 1, true)}</div></div>
+          <div class="kpi"><div class="lbl">Size rank</div><div class="mid">#${f.aum.rank} <span class="lbl">of ${f.aum.count}</span></div><div class="lbl">${pct(f.aum.series.at(-1).share, 1)} of category</div></div></div>
+        <div class="grid g2"><div><div class="lbl">AUM by quarter (₹ crore)</div><div class="chart" id="c-aum"></div></div>
+          <div><div class="lbl">Largest arbitrage funds, latest quarter</div><div class="chart" id="c-aumtop"></div></div></div></div>` : ""}
       <div class="grid g2">
         <div class="card"><h3>Ahead of or behind the category median</h3><div class="hint">Cumulative return over the ${esc(f.category.toLowerCase())} median (${f.plan.toLowerCase()} plans) since 3 months ago, in bps. Rising = beating peers.</div>
           <div class="chart" id="c-growth"></div>
@@ -544,6 +602,9 @@ const App = {
         { label: "Actual", value: b.inr_actual, sub: pct(b.actual, 3) + ` over ${b.days} day(s)` }, v => rsS(v, true));
     } else el.querySelector("#c-wf").innerHTML = `<div class="empty">${f.category.includes("Arbitrage") ? "Not applicable: arbitrage returns come from the futures premium, not duration." : "Add YTM and duration for this fund to see the breakdown."}</div>`;
     columns(el.querySelector("#c-gaps"), (f.weekly_gaps || []).map(w => ({ date: w.week_end, value: w.gap_bps_ann })), { fmt: v => bps(v) + " a year vs median" });
+    this.drawSwitch(el.querySelector("#swbody"), f);
+    if (f.aum) { lineChart(el.querySelector("#c-aum"), { series: [{ name: "AUM", color: "var(--s1)", points: f.aum.series.map(p => [p.period, p.aum_cr]) }], yFmt: v => "₹" + Math.round(v).toLocaleString("en-IN") + (v >= 1e4 ? "" : " Cr"), height: 180, area: true });
+      hBars(el.querySelector("#c-aumtop"), (D.aum.top || []).slice(0, 10).map(t => ({ label: t.amc, value: t.aum_cr, color: t.codes.includes(f.code) ? "var(--s1)" : "var(--muted-mark)", bold: t.codes.includes(f.code) })), { fmt: v => "₹" + Math.round(v).toLocaleString("en-IN") + " Cr", rowH: 22, labelW: 120 }); }
     if (drv.inr) waterfall(el.querySelector("#c-drv"), [
       { label: "Usual carry", value: drv.inr.normal, sub: `What the category normally earns in ${drv.days} day(s): ${pct(drv.normal, 3)}` },
       { label: "Market-wide", value: drv.inr.market, sub: `Category median beyond its usual: ${pct(drv.market, 3, true)}` },
@@ -562,6 +623,41 @@ const App = {
       { name: "Fund", color: "var(--s1)", points: dd.map(p => [p.date, p.fund]) }], yFmt: v => v.toFixed(2), height: 140 });
     if (dd.length < 3) el.querySelector("#c-dd").innerHTML = '<div class="empty">Add earlier factsheet durations under "history" in the holdings file to see the trend.</div>';
     lineChart(el.querySelector("#c-vr"), { series: [{ name: "Volatility vs median", color: "var(--s1)", points: f.drift.vol_ratio.map(p => [p.date, p.ratio]) }], yFmt: v => v.toFixed(2) + "×", zero: 1, height: 140 });
+  },
+
+  drawSwitch(box, f) {
+    const sw = f.switch, st = this.state;
+    if (!sw || !sw.candidates.length) { box.innerHTML = `<div class="empty">${sw && sw.own_score == null ? "Needs a year of history for this fund." : "No peer in the category scores higher than this fund. Nothing to switch to."}</div>`; return; }
+    if (st.swc >= sw.candidates.length) st.swc = 0;
+    const c = sw.candidates[st.swc], [rf, rt] = switchRates(sw, c, st.swmode), m = st.swm;
+    const R = evalSwitch(sw.lots, sw.load, sw.tax, rf, rt, m);
+    const thr = (f.switch_default || {}).threshold || 25000, reliable = c.beat_share != null && c.beat_share >= 0.6;
+    let be = null; for (let k = 1; k <= 60; k++) if (evalSwitch(sw.lots, sw.load, sw.tax, rf, rt, k).net > 0) { be = k; break; }
+    const verdict = R.net >= thr && reliable ? ["mkt", "Worth switching"] : R.net > 0 ? ["amber", reliable ? "Marginal gain" : "Gain, but edge unreliable"] : ["info", "Stay"];
+    box.innerHTML = `
+      <div class="fundpick" style="margin:2px 0 8px">${sw.candidates.map((x, i) => `<button data-c="${i}" class="${i === st.swc ? "on" : ""}">${esc(trunc(x.name, 30))} <span class="lbl">${x.score}</span></button>`).join("")}</div>
+      <div class="hero" style="margin:4px 0 4px"><div><div class="big ${cls(R.net)}">${rsS(R.net, true)}</div><div class="lbl">net gain after ${m} months <span class="badge ${verdict[0]}">${verdict[1]}</span></div></div>
+        <div><div class="mid">${be ? be + " mo" : "> 5 yrs"}</div><div class="lbl">break-even</div></div>
+        <div><div class="mid ${cls(rt - rf)}">${bps((rt - rf) * 1e4)}</div><div class="lbl">expected edge a year</div></div></div>
+      <input type="range" class="wide" id="swm" min="1" max="36" step="1" value="${m}">
+      <div class="lbl" style="display:flex;justify-content:space-between"><span>Horizon: <b>${m} months</b></span><span>1 to 36 months</span></div>
+      <div class="chart" id="c-sw" style="margin-top:8px"></div>
+      <div class="lbl" style="margin-top:6px">Net gain by date if you switch today</div><div class="chart" id="c-swcurve"></div>
+      <table class="mini" style="margin-top:8px"><tr><th></th><th>Score</th><th>1Y</th><th>6M a yr</th><th>Beat yours</th></tr>
+        <tr><td>${esc(trunc(f.name, 24))}</td><td>${sw.own_score ?? "–"}</td><td>${pct(sw.own.r1y)}</td><td>${pct(sw.own.r6m)}</td><td></td></tr>
+        <tr><td>${esc(trunc(c.name, 24))}</td><td>${c.score}</td><td>${pct(c.r1y)}</td><td>${pct(c.r6m)}</td><td class="${reliable ? "pos" : "neg"}">${pct(c.beat_share, 0)} of months</td></tr></table>
+      <div class="lbl" style="margin-top:6px">Exit load: ${sw.load.tiers.length ? sw.load.tiers.map(t => `${t.pct}% within ${t.max_days} day(s)`).slice(-1)[0] : "nil"} (${esc(sw.load.source)})${sw.load_ends ? `; applies to your units until ${fmtDate(sw.load_ends)}` : ""}.
+        Tax: ${sw.tax.kind === "debt" ? `${(sw.tax.rate * 100).toFixed(2)}% on gains` : `${(sw.tax.stcg * 100).toFixed(2)}% under 12 months, ${(sw.tax.ltcg * 100).toFixed(2)}% after`}.
+        Lots: ${sw.lots.map(l => `${l.date ? fmtDate(l.date) : "date not given"} · gain ${rsS(l.value - l.cost, true)}`).join("; ")}. Past returns don't guarantee future ones.</div>`;
+    box.querySelectorAll(".fundpick button").forEach(b => b.onclick = () => { st.swc = +b.dataset.c; this.drawSwitch(box, f); });
+    box.querySelector("#swm").addEventListener("input", e => { st.swm = +e.target.value; const y = scrollY; this.drawSwitch(box, f); scrollTo(0, y); box.querySelector("#swm").focus(); });
+    waterfall(box.querySelector("#c-sw"), [
+      { label: "Better returns", value: R.edge, sub: `Extra after-tax wealth from the higher expected return (${pct(rt)} vs ${pct(rf)} a year)` },
+      { label: "Exit load", value: R.load_effect, sub: R.load_now ? `${rsS(R.load_now)} load paid now, plus what it would have earned` : "No load on your units today" },
+      { label: "Tax paid early", value: R.tax_effect, sub: `${rsS(R.tax_now)} tax due now on gains so far${sw.tax.kind === "equity" ? "; the 12-month clock also restarts" : ""}` }],
+      { label: "Net gain", value: R.net, sub: `Switch ${rsS(R.sw)} vs stay ${rsS(R.stay)} after ${m} months, after tax` }, v => rsS(v, true));
+    const curve = []; for (let k = 1; k <= 36; k++) curve.push([shiftDate(this.D.asof, Math.round(k * 365 / 12)), evalSwitch(sw.lots, sw.load, sw.tax, rf, rt, k).net]);
+    lineChart(box.querySelector("#c-swcurve"), { series: [{ name: "Net gain from switching", color: "var(--s1)", points: curve }], yFmt: v => rsS(v, true), zero: 0, height: 150, area: true });
   },
 
   /* ---------------------------------------------------------- peers */

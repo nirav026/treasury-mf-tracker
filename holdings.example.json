@@ -1,13 +1,16 @@
 {
-  "_note": "SAMPLE portfolio for testing. Replace with real holdings via the HOLDINGS_JSON secret (see README). YTM, duration and expense figures here are illustrative, not from factsheets. 'history' holds earlier monthly factsheet figures (for style drift and risk trends); also illustrative here.",
+  "_note": "SAMPLE portfolio for testing. Replace with real holdings via the HOLDINGS_JSON secret (see README). YTM, duration and expense figures here are illustrative, not from factsheets. 'history' holds earlier monthly factsheet figures (for style drift and risk trends); also illustrative here. Purchase dates and tax rates (115BAA: 22% + 10% surcharge + 4% cess) are illustrative too.",
   "portfolio_name": "Sample treasury book",
   "settings": {
     "debt_tax_pct": 25.17,
-    "arbitrage_stcg_pct": 20,
+    "arbitrage_stcg_pct": 22.88,
     "alert_gap_bps_short": 25,
     "alert_gap_bps_other": 100,
     "fd_rate_pct": 6.75,
-    "hurdle_rate_pct": 6.5
+    "hurdle_rate_pct": 6.5,
+    "arbitrage_ltcg_pct": 14.3,
+    "switch_min_gain_inr": 25000,
+    "switch_min_gain_bps": 10
   },
   "funds": [
     {
@@ -34,7 +37,8 @@
           "date": "2026-10-31",
           "mod_duration_yrs": 0.12
         }
-      ]
+      ],
+      "purchase_date": "2026-12-12"
     },
     {
       "scheme_code": 119833,
@@ -60,7 +64,8 @@
           "date": "2026-10-31",
           "mod_duration_yrs": 0.003
         }
-      ]
+      ],
+      "purchase_date": "2026-12-01"
     },
     {
       "scheme_code": 120211,
@@ -86,7 +91,8 @@
           "date": "2026-10-31",
           "mod_duration_yrs": 0.46
         }
-      ]
+      ],
+      "purchase_date": "2026-06-15"
     },
     {
       "scheme_code": 119771,
@@ -98,7 +104,8 @@
       "expense_ratio_pct": 0.44,
       "factsheet_date": "2026-11-30",
       "benchmark": "NIFTY 50 Arbitrage Index",
-      "benchmark_duration_yrs": null
+      "benchmark_duration_yrs": null,
+      "purchase_date": "2026-11-28"
     },
     {
       "scheme_code": 120754,
@@ -124,7 +131,8 @@
           "date": "2026-10-31",
           "mod_duration_yrs": 2.05
         }
-      ]
+      ],
+      "purchase_date": "2026-04-10"
     },
     {
       "scheme_code": 128629,
@@ -150,7 +158,8 @@
           "date": "2026-10-31",
           "mod_duration_yrs": 3.0
         }
-      ]
+      ],
+      "purchase_date": "2025-11-20"
     }
   ]
 }

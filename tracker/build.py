@@ -28,6 +28,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sources as S  # noqa: E402
 import v2  # noqa: E402
+import v3  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA, SITE = ROOT / "data", ROOT / "site"
@@ -715,9 +716,69 @@ def run_v2(holdings, store, m, funds, book, alerts, asof, mkt, settings, news, a
         a, b = risk[-4]["shortfall_inr"], risk[-1]["shortfall_inr"]
         if a > 0 and b > a * 1.25:
             alerts.append({"level": "amber", "fund": "Book", "text": f"Risk is rising: a bad month would now earn {inr(b)} less than a normal month, up from {inr(a)} three months ago."})
-    return {"heatmap": v2.heatmap(store, asof), "earning_power": earn, "rising_risk": risk,
+    return {"_scorecard": sc, "heatmap": v2.heatmap(store, asof), "earning_power": earn, "rising_risk": risk,
             "scorecard_weights": {"1-year return": 15, "3-month return": 10, "Consistency": 25,
                                   "Worst month": 12.5, "Max drawdown": 12.5, "Risk-adjusted return": 25}}
+
+
+AUM_CSV = DATA / "aum.csv"
+
+
+def collect_aum(meta):
+    """Arbitrage-category quarterly average AUM. All 13 available quarters once, then the latest two."""
+    rows = {}
+    if AUM_CSV.exists():
+        for r in csv.DictReader(AUM_CSV.open(encoding="utf-8")):
+            rows[(r["period_end"], r["amc"])] = (r["codes"], float(r["aum_lakh"]))
+    full = not meta.get("aum_backfilled")
+    pairs = [(fy, p) for fy in (1, 2, 3, 4) for p in (1, 2, 3, 4)] if full else [(1, 1), (1, 2)]
+    got = 0
+    for fy, p in pairs:
+        label, data = S.amfi_aaum(fy, p, quiet=full or (fy, p) == (1, 2))
+        pe = v3.quarter_end(label)
+        if not pe:
+            continue
+        for amc, codes, aum in data:
+            rows[(pe.isoformat(), amc)] = (" ".join(map(str, sorted(codes))), aum); got += 1
+    if got:
+        meta["aum_backfilled"] = True
+    with AUM_CSV.open("w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f); w.writerow(["period_end", "amc", "codes", "aum_lakh"])
+        for (pe, amc), (codes, aum) in sorted(rows.items()):
+            w.writerow([pe, amc, codes, aum])
+
+
+def load_aum():
+    if not AUM_CSV.exists():
+        return []
+    return [(dt.date.fromisoformat(r["period_end"]), r["amc"], {int(c) for c in r["codes"].split()}, float(r["aum_lakh"]))
+            for r in csv.DictReader(AUM_CSV.open(encoding="utf-8"))]
+
+
+def run_v3(holdings, store, funds, alerts, asof, settings, sc):
+    cfg = {int(c["scheme_code"]): c for c in holdings["funds"]}
+    min_gain = settings.get("switch_min_gain_inr", 25000)
+    min_bps = settings.get("switch_min_gain_bps", 10)
+    for f in funds:
+        rows = sc.get(f["category_full"], {}).get("rows", {})
+        sw = v3.switch_inputs(store, f, cfg[f["code"]], rows, asof, settings)
+        f["switch"] = sw
+        f["switch_default"] = v3.default_verdict(sw, 12, max(min_gain, f["mv"] * min_bps / 1e4))
+        d = f["switch_default"]
+        if d and d.get("status") == "consider":
+            alerts.append({"level": "info", "fund": f["name"], "text": "Switch test: " + d["text"]})
+    aum = v3.aum_summary(load_aum(), [f["code"] for f in funds if "Arbitrage" in f["category"]])
+    for f in funds:
+        a = aum["funds"].get(f["code"])
+        if not a:
+            continue
+        f["aum"] = a
+        if a["qoq"] is not None and a["qoq"] <= -0.15:
+            alerts.append({"level": "red" if a["qoq"] <= -0.30 else "amber", "fund": f["name"],
+                           "text": f"AUM fell {abs(a['qoq'])*100:.0f}% last quarter to Rs {a['series'][-1]['aum_cr']:,.0f} crore. Large outflows can hurt an arbitrage fund's returns; check why."})
+    for f in funds:
+        f["health"] = v3.health(f, alerts)
+    return {"aum": {k: aum[k] for k in ("periods", "category", "top") if k in aum}}
 
 
 def encrypt(payload: bytes, passphrase: str) -> dict:
@@ -751,6 +812,7 @@ def main():
         collect_navs(store, held, meta)
         store = NavStore()  # reload from disk so indexes are fresh
         collect_market(m)
+        collect_aum(meta)
         fresh = S.headlines()
         seen = {h["link"] for h in news} | {h["title"].lower() for h in news}
         for h in fresh:
@@ -771,8 +833,9 @@ def main():
     explorer, arb["series"] = chart_data(holdings, store, funds, book, asof, settings)
     all_events = load_json(ROOT / "events.json", [])
     v2_out = run_v2(holdings, store, m, funds, book, alerts, asof, mkt, settings, news, all_events, explorer)
+    v3_out = run_v3(holdings, store, funds, alerts, asof, settings, v2_out.pop("_scorecard"))
     payload = {
-        "explorer": explorer, "all_events": all_events, **v2_out,
+        "explorer": explorer, "all_events": all_events, **v2_out, **v3_out,
         "generated": dt.datetime.now(S.IST).isoformat(timespec="minutes"),
         "asof": asof.isoformat(), "sample": sample,
         "portfolio_name": holdings.get("portfolio_name", "Treasury book"),

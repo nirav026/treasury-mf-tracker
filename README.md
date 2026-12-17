@@ -1,4 +1,4 @@
-# Treasury MF Tracker (V1 + V2)
+# Treasury MF Tracker (V1 to V3)
 
 A daily dashboard for a corporate treasury's mutual fund book. A GitHub Actions job collects
 data, works out the V1 analytics and publishes an **encrypted** page to GitHub Pages. You open it
@@ -29,6 +29,18 @@ on any device with a passphrase; the page decrypts the data in your browser.
 | A3 | Earning power: net yield after expenses and tax vs TREPS, T-bills, repo, your FD rate and hurdle | Overview |
 | C4 | Rising risk in rupees: loss if yields rise 50 bps, and bad-month shortfall, month by month | Risk |
 
+## What V3 adds
+
+| ID | Analytic | Where |
+|---|---|---|
+| D1 | Switch test: after-tax wealth at a chosen horizon (1–36 months) from moving a holding to each of the 5 higher-scoring peers vs staying, lot by lot, after exit load and tax (including the 12-month clock for arbitrage funds). Conservative / 1-year / 6-month return assumptions; break-even; how often the peer actually beat your fund | Funds › Switch test |
+| C5 | Health check: one red / amber / green status per fund from nine checks (NAV behaviour, peers, quartile trend, scorecard, drift, earning power, AUM, switch test, data freshness) | Overview matrix; Funds |
+| C3 | Arbitrage fund size: quarterly average AUM from AMFI (whole scheme), change on quarter and year, size rank; alert when AUM falls 15% or more in a quarter | Funds (arbitrage funds) |
+
+A switch is flagged only if the conservative case gains at least `switch_min_gain_inr` (default Rs 25,000)
+and `switch_min_gain_bps` of the holding (default 10 bps) over 12 months, and the peer beat your fund in
+at least 60% of 1-month windows over the past year.
+
 V2 alerts: style drift, bottom-quartile scorecard, net yield below TREPS, bad-month shortfall up 25% in 3 months.
 
 ## Data sources
@@ -43,6 +55,7 @@ V2 alerts: style drift, bottom-quartile scorecard, net yield below TREPS, bad-mo
 | Nifty futures premium | NSE F&O bhavcopy | Official |
 | Headlines | Google News RSS | Headline and link only |
 | Events | `events.json` in this repo | Maintained by hand |
+| Arbitrage fund AUM | AMFI scheme-wise average AUM | Official; quarterly |
 
 Benchmark index (TRI) data isn't free daily, so V1 compares each fund with its **category median**.
 
@@ -65,7 +78,12 @@ Benchmark index (TRI) data isn't free daily, so V1 compares each fund with its *
    - `history` (optional): earlier monthly factsheet figures,
      e.g. `[{"date": "2026-10-31", "mod_duration_yrs": 2.05}]`. Add last month's figures here each
      time you update the current ones; style drift and the rising-risk chart use them.
-   - `settings`: tax rates, alert limits, and optionally `fd_rate_pct` and `hurdle_rate_pct`
+   - `purchase_date`, or `lots` (`[{"date", "units", "cost_inr"}]`) if you bought in several tranches:
+     used by the switch test for exit load and tax.
+   - `exit_load` (optional): e.g. `{"days": 30, "pct": 0.25}`. Without it the switch test assumes SEBI's graded
+     load for liquid funds, 0.25% within 30 days for arbitrage funds, and nil otherwise.
+   - `settings`: tax rates (`debt_tax_pct`, `arbitrage_stcg_pct`, `arbitrage_ltcg_pct`, all including
+     surcharge and cess), switch thresholds, alert limits, and optionally `fd_rate_pct` and `hurdle_rate_pct`
      for the earning-power comparison.
 2. Save it as the secret and rebuild:
 

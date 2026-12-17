@@ -301,3 +301,29 @@ def headlines():
             out.append({"time": when.isoformat(timespec="minutes"), "title": title,
                         "source": src, "link": link, "tags": tags, "query": q})
     return out
+
+
+# ------------------------------------------------------------ AMFI average AUM
+AAUM_URL = "https://www.amfiindia.com/api/average-aum-schemewise?strType=Categorywise&fyId={fy}&periodId={p}&MF_ID=0"
+
+
+def amfi_aaum(fy_id: int, period_id: int, category: str = "Arbitrage", quiet: bool = False):
+    """Quarterly average AUM by scheme (Rs lakh) for one category.
+    fy_id 1 = current financial year; period_id 1 = its latest quarter.
+    Returns (period label, [(amc, {scheme codes}, total aum lakh)])."""
+    try:
+        d = json.loads(get(AAUM_URL.format(fy=fy_id, p=period_id), timeout=60, tries=1 if quiet else 3))
+    except Exception as e:  # noqa: BLE001
+        if quiet:  # probing for quarters that may not exist yet
+            return None, []
+        warn(f"AMFI AUM ({fy_id}/{period_id}) unavailable: {e}")
+        return None, []
+    out = []
+    for g in d.get("data") or []:
+        if category not in (g.get("SchemeCat_Desc") or ""):
+            continue
+        tot = (g.get("totalAUM") or {}).get("ExcludingFundOfFundsDomesticButIncludingFundOfFundsOverseas") or 0
+        codes = {int(s["AMFI_Code"]) for s in g.get("schemes") or [] if s.get("AMFI_Code")}
+        if tot:
+            out.append((g.get("Mfname", ""), codes, float(tot)))
+    return d.get("selectedPeriod"), out

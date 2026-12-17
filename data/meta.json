@@ -7,6 +7,7 @@
   "Debt Scheme - Short Duration Fund",
   "Hybrid Scheme - Arbitrage Fund"
  ],
- "last_fetch": "2026-12-17T18:02+05:30",
- "backfill_days": 560
+ "last_fetch": "2026-12-17T18:14+05:30",
+ "backfill_days": 560,
+ "aum_backfilled": true
 }
