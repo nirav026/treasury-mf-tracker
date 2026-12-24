@@ -4,7 +4,24 @@ A daily dashboard for a corporate treasury's mutual fund book. A GitHub Actions 
 data, works out the V1 analytics and publishes an **encrypted** page to GitHub Pages. You open it
 on any device with a passphrase; the page decrypts the data in your browser.
 
-## What V1 shows
+## Dashboard
+
+The first page: portfolio value, gain for one chosen period (1D, 1W, 1M, FYTD, ALL), fund performance and
+market indicators. Definitions, sources and limits: [docs/dashboard-calculations.md](docs/dashboard-calculations.md).
+
+## Funds
+
+One fund at a time, chosen from the list at the top: one chart of our fund against its benchmark
+(and the three best similar funds, when switched on), with an assessment badge (Keep, Watch or Review). Each fund has its own address, `#funds/<scheme code>`.
+Definitions, sources and limits: [docs/funds-calculations.md](docs/funds-calculations.md).
+
+## Worked out in the background
+
+The site has only the two pages above. The earlier Analysis, Peers, Market, Risk and News & events pages were
+removed. What they showed (listed below) is still worked out on each run, because the badge and the Dashboard's
+notes use parts of it, but it is not published. The "Where" columns say which page used to show each item.
+
+## V1 analytics
 
 | ID | Analytic |
 |---|---|
@@ -18,7 +35,7 @@ on any device with a passphrase; the page decrypts the data in your browser.
 | D3 | Arbitrage vs liquid funds, before and after tax |
 | D4 | Plain-language daily brief |
 
-## What V2 adds
+## V2 analytics
 
 | ID | Analytic | Where |
 |---|---|---|
@@ -29,7 +46,7 @@ on any device with a passphrase; the page decrypts the data in your browser.
 | A3 | Earning power: net yield after expenses and tax vs TREPS, T-bills, repo, your FD rate and hurdle | Overview |
 | C4 | Rising risk in rupees: loss if yields rise 50 bps, and bad-month shortfall, month by month | Risk |
 
-## What V3 adds
+## V3 analytics
 
 | ID | Analytic | Where |
 |---|---|---|
@@ -49,6 +66,8 @@ V2 alerts: style drift, bottom-quartile scorecard, net yield below TREPS, bad-mo
 |---|---|---|
 | NAVs, categories, peers | AMFI daily NAV file and NAV history | Free, official |
 | 10-year G-sec yield | CNBC public quote feed | Unofficial; FBIL's free data runs about a week late |
+| 2, 3, 5 and 10-year G-sec yields (Dashboard) | TradingEconomics India bond page | Web page, no licensed feed; day and month changes as published there |
+| USD/INR, Brent crude | Yahoo Finance chart feed | Unofficial; same source as the USD/INR tracker |
 | T-bill rates | FBIL | Official; free site shows them a few days late |
 | TREPS, call money | RBI daily *Money Market Operations* release | Official |
 | Repo rate | RBI home page | Official |
@@ -56,8 +75,10 @@ V2 alerts: style drift, bottom-quartile scorecard, net yield below TREPS, bad-mo
 | Headlines | Google News RSS | Headline and link only |
 | Events | `events.json` in this repo | Maintained by hand |
 | Arbitrage fund AUM | AMFI scheme-wise average AUM | Official; quarterly |
+| Official benchmarks (Funds page) | AMFI fund performance page; NSE daily index file | Free to read; values are licensed, so never committed |
+| Benchmark stand-ins (Funds page) | AMFI NAVs of index funds and ETFs | Used only if the official values are missing |
 
-Benchmark index (TRI) data isn't free daily, so V1 compares each fund with its **category median**.
+Pages other than Funds compare each fund with its **category median**.
 
 ## Privacy
 
@@ -67,17 +88,28 @@ Benchmark index (TRI) data isn't free daily, so V1 compares each fund with its *
 - `data/` (committed) holds public market data and the NAVs of every scheme in the tracked
   categories, which shows which categories are tracked but not what you hold or how much.
 
+- Sign-in with Google accounts, limited to a list of emails: see [docs/sign-in.md](docs/sign-in.md).
+
 ## Setting your real holdings
 
 1. Copy `holdings.example.json` to `holdings.json` (git-ignored) and edit it:
    - `scheme_code`: AMFI scheme code (from the AMFI NAV file, mfapi.in or your CAS).
    - `units`, `cost_inr`: from your registrar statement.
-   - `mod_duration_yrs`, `ytm_pct`, `expense_ratio_pct`, `factsheet_date`: from the latest
+   - `mod_duration_yrs`, `ytm_pct`, `expense_ratio_pct`, `avg_maturity_yrs`, `factsheet_date`: from the latest
      monthly factsheet. Update them every month.
+   - `benchmark`: the official benchmark, spelled as in `tracker/indices.py`.
    - `benchmark_duration_yrs` (optional): the benchmark's duration, for style drift.
    - `history` (optional): earlier monthly factsheet figures,
      e.g. `[{"date": "2026-10-31", "mod_duration_yrs": 2.05}]`. Add last month's figures here each
      time you update the current ones; style drift and the rising-risk chart use them.
+   - `transactions` (recommended): every purchase and redemption, by date and amount:
+     `[{"date": "2026-04-10", "type": "buy", "amount_inr": 50000}, {"date": "2026-09-01", "type": "sell", "amount_inr": 20000}]`.
+     Units are worked out from the NAV that applies to that date. For a full redemption use `"units": "all"` and no amount.
+     Add `"units"` from the statement if you want an exact match; it is then used instead.
+     Keep a fund in the file after selling it, so its past gains still count.
+   - `decisions` (optional, top level): `[{"title": "Approve redemption", "amount_inr": 100000, "due": "2027-01-15", "status": "pending"}]`.
+     Pending ones show on the Dashboard; set `status` to `done` to clear. Add `scheme_code` to show it on that
+     fund's page, and `"type": "exit"` to mark the fund "Exit proposed".
    - `purchase_date`, or `lots` (`[{"date", "units", "cost_inr"}]`) if you bought in several tranches:
      used by the switch test for exit load and tax.
    - `exit_load` (optional): e.g. `{"days": 30, "pct": 0.25}`. Without it the switch test assumes SEBI's graded
@@ -94,13 +126,20 @@ Benchmark index (TRI) data isn't free daily, so V1 compares each fund with its *
 
 ## Schedule
 
-Runs daily at 00:15 IST (after AMFI's NAVs) and 10:30 IST (after RBI's TREPS release).
+Runs every night at 23:45 IST (after AMFI's NAVs) and again at 10:30 IST (after RBI's TREPS release). GitHub can start a run late when it is busy.
+The reload icon next to "Last updated" fetches the latest published data. It does not start a collection run: that would need a GitHub token in the page.
 Run it by hand from the Actions tab (**Build tracker → Run workflow**).
 
 ## Local run
 
 ```
 pip install -r requirements.txt
-python tracker/build.py --plain      # writes site/data.json (unencrypted, git-ignored)
+python tracker/build.py --plain --sample   # preview portfolio; writes site/data.json (unencrypted, git-ignored)
+python -m unittest discover tests          # calculation tests
 python -m http.server 8765 --directory site
 ```
+
+`--sample` uses `holdings.preview.json` if there is one, otherwise `holdings.example.json`. Keep planned funds in
+the preview file, never in the example: it is git-ignored, so their names and amounts stay out of this public repo.
+Its `preview_note` is the text of the banner at the top of both pages.
+A fund with an empty `transactions` list is not shown until its first purchase is added.

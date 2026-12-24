@@ -23,21 +23,29 @@ import os
 import secrets
 import statistics
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sources as S  # noqa: E402
 import v2  # noqa: E402
 import v3  # noqa: E402
+import dashboard  # noqa: E402
+import indices  # noqa: E402
+import funds as fundpages  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA, SITE = ROOT / "data", ROOT / "site"
 NAV_CSV, SCHEMES_CSV = DATA / "nav.csv", DATA / "schemes.csv"
 MARKET_CSV, NEWS_JSON, META_JSON = DATA / "market.csv", DATA / "headlines.json", DATA / "meta.json"
-ALWAYS_TRACK = ["Debt Scheme - Liquid Fund", "Debt Scheme - Overnight Fund",
+# Collected whatever is held, so the public data files do not hint at the holdings.
+ALWAYS_TRACK = ["Debt Scheme - Liquid Fund", "Debt Scheme - Overnight Fund", "Debt Scheme - Ultra Short Duration Fund",
+                "Debt Scheme - Money Market Fund", "Debt Scheme - Short Duration Fund", "Debt Scheme - Banking and PSU Fund",
                 "Hybrid Scheme - Arbitrage Fund"]
+KEEP_DAYS = 800  # in data/nav.csv; older NAVs move to the archive
 BACKFILL_DAYS = 560  # a year of daily NAVs plus 26 weeks, for 1-year quartile history
 SHORT_CATS = ("Overnight", "Liquid", "Money Market")  # NAV should never fall
+YAHOO_SERIES = [("USDINR=X", "usdinr", "USD/INR"), ("BZ=F", "brent", "Brent crude")]
 PERIODS = [("1D", None), ("1W", 7), ("1M", 30), ("3M", 91), ("1Y", 365)]
 
 
@@ -84,7 +92,10 @@ class NavStore:
 
     def add(self, rows, cats, extra_codes=()):
         n = 0
+        oldest = today_ist() - dt.timedelta(days=KEEP_DAYS)
         for r in rows:
+            if r["date"] < oldest:  # AMFI's latest file still lists closed schemes with years-old NAVs
+                continue
             keep = (r["cat"] in cats and is_growth(r)) or r["code"] in extra_codes
             if not keep:
                 continue
@@ -102,7 +113,12 @@ class NavStore:
             for c in sorted(self.schemes):
                 s = self.schemes[c]
                 w.writerow([c, s["name"], s["plan"], s["option"], s["cat"], "1" if s["direct"] else "0", s.get("amc", "")])
-        cutoff = today_ist() - dt.timedelta(days=800)
+        cutoff = today_ist() - dt.timedelta(days=KEEP_DAYS)
+        aged = [(d, c, v) for c in sorted(self.series) if c in self.schemes and not is_special(self.schemes[c])
+                for d, v in sorted(self.series[c].items()) if d < cutoff]
+        if aged and ARCHIVE_CSV.exists():  # keep them for the Funds page
+            with ARCHIVE_CSV.open("a", newline="", encoding="utf-8") as f:
+                csv.writer(f).writerows([d.isoformat(), c, v] for d, c, v in aged)
         with NAV_CSV.open("w", newline="", encoding="utf-8") as f:
             w = csv.writer(f); w.writerow(["date", "code", "nav"])
             for c in sorted(self.series):
@@ -122,8 +138,9 @@ class NavStore:
             ok = set()
             for codes in groups.values():
                 live = [c for c in codes if self.series.get(c)]
-                if live:  # keep the code with the most NAV history, then the oldest code
-                    ok.add(sorted(live, key=lambda c: (-len(self.series[c]), c))[0])
+                if live:  # keep the code marked Regular or Direct, then the most NAV history, then the oldest code
+                    marked = lambda c: any(k in (self.schemes[c]["plan"] + self.schemes[c]["name"]).lower() for k in ("regular", "direct"))  # noqa: E731
+                    ok.add(sorted(live, key=lambda c: (not marked(c), -len(self.series[c]), c))[0])
             self._peer_ok = ok
         return code in self._peer_ok
 
@@ -157,6 +174,8 @@ class NavStore:
 def collect_navs(store, held_codes, meta):
     today = today_ist()
     latest = S.amfi_latest()
+    if latest:
+        meta.setdefault("source_ok", {})["amfi"] = dt.datetime.now(S.IST).isoformat(timespec="minutes")
     held_cats = {r["cat"] for r in latest if r["code"] in held_codes}
     held_cats |= {store.schemes[c]["cat"] for c in held_codes if c in store.schemes}
     cats = set(ALWAYS_TRACK) | held_cats
@@ -164,6 +183,8 @@ def collect_navs(store, held_codes, meta):
     if missing:
         S.warn(f"Scheme codes not in today's AMFI file: {missing}")
     store.add(latest, cats, held_codes)
+    recent = S.amfi_history(today - dt.timedelta(days=7), today)
+    collect_benchmarks(latest + recent, meta)
 
     done = set(meta.get("backfilled_cats", []))
     full = meta.get("backfill_days", 0) >= BACKFILL_DAYS
@@ -179,9 +200,81 @@ def collect_navs(store, held_codes, meta):
         meta["backfill_days"] = BACKFILL_DAYS
     else:
         # fill any gaps from missed runs
-        store.add(S.amfi_history(today - dt.timedelta(days=7), today), cats, held_codes)
+        store.add(recent, cats, held_codes)
     store.save()
+    collect_archive(store, cats, meta)
     return cats
+
+
+ARCHIVE_CSV, ARCHIVE_SCHEMES, BENCH_CSV = DATA / "nav_archive.csv", DATA / "schemes_archive.csv", DATA / "benchmarks.csv"
+
+
+def history_windows(start, end, days=30):
+    while start <= end:
+        stop = min(start + dt.timedelta(days=days - 1), end)
+        yield start, stop
+        start = stop + dt.timedelta(days=1)
+
+
+def fetch_windows(windows):
+    """AMFI history for several date ranges, three at a time. (rows, True if nothing failed)"""
+    windows = list(windows)
+    with ThreadPoolExecutor(3) as ex:
+        got = list(ex.map(lambda w: S.amfi_history(*w), windows))
+    return got, bool(got) and all(got)
+
+
+def collect_benchmarks(rows, meta):
+    """NAVs of the index funds that stand in for benchmarks. Every stand-in is
+    kept, whatever is held, so the file says nothing about the holdings."""
+    want = fundpages.PROXY_CODES
+    have = {(int(r["code"]), r["date"]): r["nav"] for r in fundpages._read(BENCH_CSV)}
+    if set(meta.get("bench_codes", [])) != want:
+        print("Backfilling benchmark stand-ins")
+        today = today_ist()
+        got, ok = fetch_windows(history_windows(today - dt.timedelta(days=fundpages.HISTORY_DAYS), today))
+        rows = rows + [r for g in got for r in g]
+        if ok:  # otherwise try again on the next run
+            meta["bench_codes"] = sorted(want)
+    have.update({(r["code"], r["date"].isoformat()): r["nav"] for r in rows if r["code"] in want})
+    with BENCH_CSV.open("w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f); w.writerow(["date", "code", "nav"])
+        w.writerows([d, c, v] for (c, d), v in sorted(have.items()))
+
+
+def collect_archive(store, cats, meta):
+    """NAVs of both plans from before data/nav.csv begins, for risk and rolling
+    returns. Fetched once per category, always the whole category."""
+    done = set(meta.get("archived_cats", [])) if meta.get("archive_plans") == "all" else set()  # was direct plans only
+    new = sorted(set(cats) - done)
+    if not new:
+        return
+    print("Fetching older NAV history for", new)
+    first = min((min(s) for s in store.series.values() if s), default=today_ist())
+    navs = {(int(r["code"]), r["date"]): r["nav"] for r in fundpages._read(ARCHIVE_CSV)}
+    names = {int(r["code"]): r for r in fundpages._read(ARCHIVE_SCHEMES)}
+    got, ok = fetch_windows(history_windows(today_ist() - dt.timedelta(days=fundpages.HISTORY_DAYS), first - dt.timedelta(days=1)))
+    for rows in got:
+        archive_rows(rows, new, navs, names)
+    save_archive(navs, names)
+    if ok:
+        meta["archived_cats"], meta["archive_plans"] = sorted(done | set(new)), "all"
+
+
+def archive_rows(rows, cats, navs, names):
+    for r in rows:
+        if r["cat"] in cats and is_growth(r) and not is_special(r):
+            navs[(r["code"], r["date"].isoformat())] = r["nav"]
+            names[r["code"]] = {"code": r["code"], "name": r["name"], "cat": r["cat"], "direct": "1" if is_direct(r) else "0", "amc": r.get("amc", "")}
+
+
+def save_archive(navs, names):
+    with ARCHIVE_CSV.open("w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f); w.writerow(["date", "code", "nav"])
+        w.writerows([d, c, v] for (c, d), v in sorted(navs.items()))
+    with ARCHIVE_SCHEMES.open("w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, ["code", "name", "cat", "direct", "amc"]); w.writeheader()
+        w.writerows(names[c] for c in sorted(names))
 
 
 # ========================================================= market store
@@ -201,16 +294,36 @@ def save_market(m):
             w.writerow([d.isoformat(), s, v])
 
 
-def collect_market(m):
+def collect_market(m, ok=lambda name: None):
+    """ok(name) is called for each source that returned data in this run."""
     today = today_ist()
     put = lambda s, d, v: m.setdefault(s, {}).__setitem__(d, v)  # noqa: E731
     y = S.gsec_10y()
     if y:
-        put("y10", y["date"], round(y["value"], 4))
-    for d, rates in S.fbil_tbills().items():
+        put("y10", y["date"], round(y["value"], 4)); ok("cnbc")
+    te = S.gsec_yields(today)
+    for k, r in te.items():
+        put(k, r["date"], r["value"])
+        for c in "dmy":  # changes as published: day, month, year
+            put(f"{k}_{c}", r["date"], r[c])
+    if te:
+        ok("tradingeconomics")
+    for sym, key, label in YAHOO_SERIES:
+        got = S.yahoo_closes(sym, label, "1mo" if len(m.get(key, {})) > 300 else "2y")
+        for d, v in got.items():
+            put(key, d, v)
+        if got:
+            ok(key)
+    tb = S.fbil_tbills()
+    if tb:
+        ok("fbil")
+    for d, rates in tb.items():
         for k, v in rates.items():
             put(k, d, v)
-    for d, rates in S.rbi_money_market().items():
+    mm = S.rbi_money_market()
+    if mm:
+        ok("rbi")
+    for d, rates in mm.items():
         for k, v in rates.items():
             put(k, d, v)
     repo = S.rbi_policy_rates()
@@ -684,9 +797,11 @@ def run_v2(holdings, store, m, funds, book, alerts, asof, mkt, settings, news, a
     cfg = {int(c["scheme_code"]): c for c in holdings["funds"]}
     rf = (mkt.get("treps") or {}).get("value", 6.0) / 100
     sc = v2.scorecard(store, asof, rf)
+    regular = v2.scorecard(store, asof, rf, direct=False) if any(not store.schemes[f["code"]]["direct"] for f in funds) else {}
+    card = lambda f: (sc if store.schemes[f["code"]]["direct"] else regular).get(f["category_full"], {})  # noqa: E731  same plan type only
     drv = v2.drivers(store, m, funds, asof, news, all_events, m_on, m_change)
     for f in funds:
-        cat = sc.get(f["category_full"], {})
+        cat = card(f)
         f["scorecard"] = cat.get("rows", {}).get(f["code"])
         f["scorecard_count"] = cat.get("count")
         f["quartiles"] = v2.quartile_history(store, f["code"], dt.date.fromisoformat(f["nav_date"]))
@@ -711,12 +826,12 @@ def run_v2(holdings, store, m, funds, book, alerts, asof, mkt, settings, news, a
     for r in earn["funds"]:
         if r["net"] is not None and "treps" in mkt and r["net"] < mkt["treps"]["value"] and "Overnight" not in r["name"]:
             alerts.append({"level": "info", "fund": r["name"], "text": f"Net yield {r['net']:.2f}% is below overnight TREPS ({mkt['treps']['value']:.2f}%)."})
-    risk = v2.rising_risk(store, holdings["funds"], funds, asof)
+    risk = v2.rising_risk(store, holdings["funds"], funds, asof) if funds else []
     if len(risk) >= 4 and risk[-1]["shortfall_inr"] and risk[-4]["shortfall_inr"]:
         a, b = risk[-4]["shortfall_inr"], risk[-1]["shortfall_inr"]
         if a > 0 and b > a * 1.25:
             alerts.append({"level": "amber", "fund": "Book", "text": f"Risk is rising: a bad month would now earn {inr(b)} less than a normal month, up from {inr(a)} three months ago."})
-    return {"_scorecard": sc, "heatmap": v2.heatmap(store, asof), "earning_power": earn, "rising_risk": risk,
+    return {"_scorecard": {f["code"]: card(f).get("rows", {}) for f in funds}, "heatmap": v2.heatmap(store, asof), "earning_power": earn, "rising_risk": risk,
             "scorecard_weights": {"1-year return": 15, "3-month return": 10, "Consistency": 25,
                                   "Worst month": 12.5, "Max drawdown": 12.5, "Risk-adjusted return": 25}}
 
@@ -760,7 +875,7 @@ def run_v3(holdings, store, funds, alerts, asof, settings, sc):
     min_gain = settings.get("switch_min_gain_inr", 25000)
     min_bps = settings.get("switch_min_gain_bps", 10)
     for f in funds:
-        rows = sc.get(f["category_full"], {}).get("rows", {})
+        rows = sc.get(f["code"], {})
         sw = v3.switch_inputs(store, f, cfg[f["code"]], rows, asof, settings)
         f["switch"] = sw
         f["switch_default"] = v3.default_verdict(sw, 12, max(min_gain, f["mv"] * min_bps / 1e4))
@@ -797,13 +912,18 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--plain", action="store_true", help="also write unencrypted site/data.json (local testing only)")
     ap.add_argument("--no-fetch", action="store_true", help="skip downloads; analyse stored data only")
+    ap.add_argument("--sample", action="store_true", help="previews only: use holdings.preview.json if there is one, else the fictional holdings.example.json")
     args = ap.parse_args()
 
-    raw = os.environ.get("HOLDINGS_JSON", "").strip()
-    sample = not raw
-    holdings = json.loads(raw) if raw else load_json(ROOT / "holdings.example.json", None)
+    raw = "" if args.sample else os.environ.get("HOLDINGS_JSON", "").strip()
+    sample = args.sample
+    if sample:
+        holdings = load_json(ROOT / "holdings.preview.json", None) or load_json(ROOT / "holdings.example.json", None)
+    else:  # no holdings yet: an empty portfolio, never a made-up one
+        holdings = json.loads(raw) if raw else {"portfolio_name": "Treasury portfolio", "settings": {}, "funds": []}
     held = [int(f["scheme_code"]) for f in holdings["funds"]]
     meta = load_json(META_JSON, {})
+    ok = lambda name: meta.setdefault("source_ok", {}).__setitem__(name, dt.datetime.now(S.IST).isoformat(timespec="minutes"))  # noqa: E731
 
     store = NavStore()
     m = load_market()
@@ -811,8 +931,12 @@ def main():
     if not args.no_fetch:
         collect_navs(store, held, meta)
         store = NavStore()  # reload from disk so indexes are fresh
-        collect_market(m)
+        collect_market(m, ok)
         collect_aum(meta)
+        try:
+            indices.collect(DATA, today_ist(), fundpages.HISTORY_DAYS)
+        except Exception as e:  # noqa: BLE001  the page falls back to a stand-in
+            S.warn(f"Benchmark indices could not be updated: {e}")
         fresh = S.headlines()
         seen = {h["link"] for h in news} | {h["title"].lower() for h in news}
         for h in fresh:
@@ -825,6 +949,10 @@ def main():
         meta["last_fetch"] = dt.datetime.now(S.IST).isoformat(timespec="minutes")
         META_JSON.write_text(json.dumps(meta, indent=1), encoding="utf-8")
 
+    # Sold funds stay in the ledgers for past performance; the other pages see only current holdings.
+    all_holdings = holdings
+    holdings, ledgers = dashboard.split_holdings(all_holdings, store)
+
     asof, funds, book, alerts = analyse(holdings, store, m)
     mkt = market_snapshot(m, asof)
     settings = holdings.get("settings", {})
@@ -834,15 +962,14 @@ def main():
     all_events = load_json(ROOT / "events.json", [])
     v2_out = run_v2(holdings, store, m, funds, book, alerts, asof, mkt, settings, news, all_events, explorer)
     v3_out = run_v3(holdings, store, funds, alerts, asof, settings, v2_out.pop("_scorecard"))
+    peers = lambda c: [p for p in peers_of(store, c) if p != c] if c in store.schemes else []  # noqa: E731
+    dash = dashboard.build(store, ledgers, all_holdings, m, alerts, peers, today_ist(), meta.get("source_ok"))
+    pages = fundpages.build(store, fundpages.load_history(store, DATA), ledgers, all_holdings, m, funds, peers, today_ist(), dash)
+    # Only what the two pages read. The peer explorer, market, risk, news and alert results are still worked out above.
     payload = {
-        "explorer": explorer, "all_events": all_events, **v2_out, **v3_out,
+        "dashboard": dash, "fund_pages": pages,
         "generated": dt.datetime.now(S.IST).isoformat(timespec="minutes"),
-        "asof": asof.isoformat(), "sample": sample,
-        "portfolio_name": holdings.get("portfolio_name", "Treasury book"),
-        "settings": settings, "book": book, "funds": funds, "alerts": alerts,
-        "market": mkt, "arbitrage_vs_liquid": arb, "events": events,
-        "headlines": news[:80], "brief": brief(asof, funds, book, alerts, mkt, arb, settings),
-        "warnings": S.WARNINGS,
+        "asof": asof.isoformat(), "sample": sample, "sample_note": holdings.get("preview_note") if sample else None,
     }
     body = json.dumps(payload, default=str, separators=(",", ":")).encode()
     SITE.mkdir(exist_ok=True)

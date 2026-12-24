@@ -5,4 +5,9 @@ site/status.json
 # local only
 .secrets/
 holdings.json
+holdings.preview.json
 __pycache__/
+# index owners' data: used in the build, never republished
+data/index_levels.csv
+# the real access list; the example is tracked
+firestore.rules

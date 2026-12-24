@@ -2,14 +2,15 @@ name: Build tracker
 
 on:
   schedule:
-    # Times are UTC. 00:15 IST: after AMFI publishes the day's NAVs (by ~23:00 IST).
-    - cron: "45 18 * * *"
+    # Times are UTC. 23:45 IST every night: after AMFI publishes the day's NAVs (by ~23:00 IST).
+    # GitHub can start a scheduled run late when it is busy.
+    - cron: "15 18 * * *"
     # 10:30 IST: picks up RBI's money market release (TREPS) and any late NAVs.
     - cron: "0 5 * * *"
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["site/index.html", "tracker/**", "events.json", "holdings.example.json", ".github/workflows/**"]
+    paths: ["site/**", "tracker/**", "events.json", "holdings.example.json", ".github/workflows/**"]
 
 permissions:
   contents: write   # commit the growing NAV and market history in data/
@@ -23,7 +24,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
@@ -36,9 +37,16 @@ jobs:
 
       - run: pip install -r requirements.txt
 
+      # Benchmark index values are licensed data: kept in the cache, never committed.
+      - uses: actions/cache@v4
+        with:
+          path: data/index_levels.csv
+          key: index-levels-${{ github.run_id }}
+          restore-keys: index-levels-
+
       - name: Collect data and build
         env:
-          # Holdings live only in this secret. If it is empty, the sample portfolio is used.
+          # Holdings live only in this secret. If it is empty, the pages show no investments.
           HOLDINGS_JSON: ${{ secrets.HOLDINGS_JSON }}
           DASHBOARD_PASSPHRASE: ${{ secrets.DASHBOARD_PASSPHRASE }}
         run: python tracker/build.py

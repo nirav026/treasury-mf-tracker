@@ -5,6 +5,7 @@ code,name,plan,option,cat,direct,amc
 100247,JM Liquid Fund,Regular Plan,Super Institutional Plan - Growth Option,Debt Scheme - Liquid Fund,0,JM Financial Mutual Fund
 100538,Franklin India Liquid Fund,Regular Plan,Growth,Debt Scheme - Liquid Fund,0,Franklin Templeton Mutual Fund
 100546,Franklin India Liquid Fund,Regular Plan,Super Institutional Growth,Debt Scheme - Liquid Fund,0,Franklin Templeton Mutual Fund
+100641,SBI ULTRA SHORT TERM FUND,Regular Plan,Growth,Debt Scheme - Ultra Short Duration Fund,0,SBI Mutual Fund
 100723,UTI - Money Market Fund,Regular Plan,Discontinued Growth,Debt Scheme - Money Market Fund,0,UTI Mutual Fund
 100781,Sundaram Banking and PSU Debt Fund (Formerly Known as Sundaram Banking and PSU Fund),,Retail GROWTH,Debt Scheme - Banking and PSU Fund,0,Sundaram Mutual Fund
 100784,Sundaram Banking and PSU Debt Fund (Formerly Known as Sundaram Banking and PSU Fund),Regular Plan,GROWTH,Debt Scheme - Banking and PSU Fund,0,Sundaram Mutual Fund
@@ -17,6 +18,7 @@ code,name,plan,option,cat,direct,amc
 101185,LIC MF Liquid Fund,Regular Plan,Growth,Debt Scheme - Liquid Fund,0,LIC Mutual Fund
 101206,SBI OVERNIGHT FUND,Regular Plan,Growth,Debt Scheme - Overnight Fund,0,SBI Mutual Fund
 101304,DSP Short Term Fund,Regular Plan,Growth,Debt Scheme - Short Duration Fund,0,DSP Mutual Fund
+101317,Aditya Birla Sun Life Ultra Short Term Fund,Regular Plan,GROWTH,Debt Scheme - Ultra Short Duration Fund,0,Aditya Birla Sun Life Mutual Fund
 101357,Franklin India Money Market Fund,Regular Plan,Growth,Debt Scheme - Money Market Fund,0,Franklin Templeton Mutual Fund
 101373,Kotak Short Term Fund,Regular Plan,(Growth),Debt Scheme - Short Duration Fund,0,Kotak Mahindra Mutual Fund
 101408,BARODA BNP PARIBAS LIQUID FUND,,Growth Option,Debt Scheme - Liquid Fund,0,Baroda BNP Paribas Mutual Fund
@@ -32,6 +34,8 @@ code,name,plan,option,cat,direct,amc
 102009,UTI - Liquid Fund,Regular Plan,Discontinued Growth,Debt Scheme - Liquid Fund,0,UTI Mutual Fund
 102012,UTI - Liquid Fund,Regular Plan,Growth,Debt Scheme - Liquid Fund,0,UTI Mutual Fund
 102503,SBI Money Market Fund,Regular Plan,Growth,Debt Scheme - Money Market Fund,0,SBI Mutual Fund
+102532,UTI Ultra Short Term Fund,Regular Plan,Growth,Debt Scheme - Ultra Short Duration Fund,0,UTI Mutual Fund
+102591,Kotak Ultra Short Term Fund,Regular Plan,Growth,Debt Scheme - Ultra Short Duration Fund,0,Kotak Mahindra Mutual Fund
 102672,Tata Liquid Fund,Regular Plan,Growth Option,Debt Scheme - Liquid Fund,0,Tata Mutual Fund
 103048,Nippon India Money Market Fund,Regular Plan,Growth Option,Debt Scheme - Money Market Fund,0,Nippon India Mutual Fund
 103176,Aditya Birla Sun Life Banking & PSU Debt Fund,Regular Plan,GROWTH,Debt Scheme - Banking and PSU Fund,0,Aditya Birla Sun Life Mutual Fund
@@ -42,6 +46,7 @@ code,name,plan,option,cat,direct,amc
 103734,Quantum Liquid Fund,Direct Plan,Growth Option,Debt Scheme - Liquid Fund,1,Quantum Mutual Fund
 103780,JM Arbitrage Fund,Regular Plan,Growth Option,Hybrid Scheme - Arbitrage Fund,0,JM Financial Mutual Fund
 104075,UTI - Arbitrage Fund,Regular Plan,Growth,Hybrid Scheme - Arbitrage Fund,0,UTI Mutual Fund
+104138,DSP Ultra Short Term Fund,Regular Plan,Growth,Debt Scheme - Ultra Short Duration Fund,0,DSP Mutual Fund
 104457,SBI Arbitrage Fund,Regular Plan,Growth,Hybrid Scheme - Arbitrage Fund,0,SBI Mutual Fund
 104486,Invesco India Liquid Fund,Regular Plan,Growth,Debt Scheme - Liquid Fund,0,Invesco Mutual Fund
 104488,Invesco India Liquid Fund,Regular Plan,Growth,Debt Scheme - Liquid Fund,0,Invesco Mutual Fund
@@ -63,11 +68,14 @@ code,name,plan,option,cat,direct,amc
 108756,Bandhan Money Market  Fund,Regular Plan,Growth,Debt Scheme - Money Market Fund,0,Bandhan Mutual Fund
 108845,BANDHAN Arbitrage Fund,Regular Plan,Growth,Hybrid Scheme - Arbitrage Fund,0,Bandhan Mutual Fund
 109254,BANK OF INDIA LIQUID FUND,Regular Plan,Growth,Debt Scheme - Liquid Fund,0,Bank of India Mutual Fund
+109269,BANK OF INDIA ULTRA SHORT TERM FUND,Regular Plan,Growth,Debt Scheme - Ultra Short Duration Fund,0,Bank of India Mutual Fund
 109353,Canara Robeco Liquid Fund,Regular Plan,GROWTH OPTION,Debt Scheme - Liquid Fund,0,Canara Robeco Mutual Fund
+109371,Canara Robeco Ultra Short Term Fund,Regular Plan,GROWTH OPTION,Debt Scheme - Ultra Short Duration Fund,0,Canara Robeco Mutual Fund
 111585,BANK OF INDIA SHORT TERM FUND,Regular Plan,Growth,Debt Scheme - Short Duration Fund,0,Bank of India Mutual Fund
 111646,Mirae Asset Liquid Fund,Regular Plan,Growth,Debt Scheme - Liquid Fund,0,Mirae Asset Mutual Fund
 111704,BARODA BNP PARIBAS LIQUID FUND,Regular Plan,Growth Option,Debt Scheme - Liquid Fund,0,Baroda BNP Paribas Mutual Fund
 112077,UTI - Money Market Fund,Regular Plan,Growth,Debt Scheme - Money Market Fund,0,UTI Mutual Fund
+112083,UTI Ultra Short Term Fund,Regular Plan,Discontinued Institutional Growth,Debt Scheme - Ultra Short Duration Fund,0,UTI Mutual Fund
 112088,ADITYA BIRLA SUN LIFE ARBITRAGE FUND,Regular Plan,GROWTH,Hybrid Scheme - Arbitrage Fund,0,Aditya Birla Sun Life Mutual Fund
 112120,Invesco India Money Market Fund,Regular Plan,Growth,Debt Scheme - Money Market Fund,0,Invesco Mutual Fund
 112123,Invesco India Money Market Fund,Regular Plan,Growth,Debt Scheme - Money Market Fund,0,Invesco Mutual Fund
@@ -80,12 +88,15 @@ code,name,plan,option,cat,direct,amc
 113036,Baroda BNP Paribas Short Term Fund (the scheme has 2 segregated portfolios),Regular Plan,Growth Option,Debt Scheme - Short Duration Fund,0,Baroda BNP Paribas Mutual Fund
 113047,HDFC Short Term Fund,Regular Plan,Growth Option,Debt Scheme - Short Duration Fund,0,HDFC Mutual Fund
 113345,Nippon India Arbitrage Fund,Regular Plan,Growth Option,Hybrid Scheme - Arbitrage Fund,0,Nippon India Mutual Fund
+114359,Invesco India Ultra Short Term Fund,Regular Plan,Growth,Debt Scheme - Ultra Short Duration Fund,0,Invesco Mutual Fund
 115077,Canara Robeco Short Term Fund,Regular Plan,GROWTH OPTION,Debt Scheme - Short Duration Fund,0,Canara Robeco Mutual Fund
+115092,ICICI Prudential Ultra Short term Fund,Regular Plan,Growth,Debt Scheme - Ultra Short Duration Fund,0,ICICI Prudential Mutual Fund
 115398,Union Liquid Fund,Regular Plan,Growth Option,Debt Scheme - Liquid Fund,0,Union Mutual Fund
 115991,Groww Liquid Fund,Regular Plan,Growth,Debt Scheme - Liquid Fund,0,Groww Mutual Fund
 117446,Axis Banking and PSU Debt Fund,Regular Plan,Growth option,Debt Scheme - Banking and PSU Fund,0,Axis Mutual Fund
 118232,Invesco India Banking and PSU Debt Fund,Regular Plan,Growth,Debt Scheme - Banking and PSU Fund,0,Invesco Mutual Fund
 118305,Canara Robeco Liquid Fund,Direct Plan,GROWTH OPTION,Debt Scheme - Liquid Fund,1,Canara Robeco Mutual Fund
+118317,Canara Robeco Ultra Short Term Fund,Direct Plan,GROWTH OPTION,Debt Scheme - Ultra Short Duration Fund,1,Canara Robeco Mutual Fund
 118320,Canara Robeco Short Term Fund,Direct Plan,GROWTH OPTION,Debt Scheme - Short Duration Fund,1,Canara Robeco Mutual Fund
 118364,BANDHAN LIQUID Fund,Direct Plan,Growth,Debt Scheme - Liquid Fund,1,Bandhan Mutual Fund
 118384,Bandhan Money  Market Fund,Direct Plan,Growth,Debt Scheme - Money Market Fund,1,Bandhan Mutual Fund
@@ -107,14 +118,17 @@ code,name,plan,option,cat,direct,amc
 119110,HDFC Overnight Fund,Direct Plan,Growth Option,Debt Scheme - Overnight Fund,1,HDFC Mutual Fund
 119125,DSP Liquid Fund,Direct Plan,Growth,Debt Scheme - Liquid Fund,1,DSP Mutual Fund
 119135,Groww Liquid Fund,Direct Plan,Growth,Debt Scheme - Liquid Fund,1,Groww Mutual Fund
+119205,DSP Ultra Short Term Fund,Direct Plan,Growth,Debt Scheme - Ultra Short Duration Fund,1,DSP Mutual Fund
 119226,DSP Short Term Fund,Direct Plan,Growth,Debt Scheme - Short Duration Fund,1,DSP Mutual Fund
 119303,Union Liquid Fund,Direct Plan,Growth Option,Debt Scheme - Liquid Fund,1,Union Mutual Fund
 119369,BANK OF INDIA LIQUID FUND,Direct Plan,Growth,Debt Scheme - Liquid Fund,1,Bank of India Mutual Fund
+119379,BANK OF INDIA ULTRA SHORT TERM FUND,Direct Plan,Growth,Debt Scheme - Ultra Short Duration Fund,1,Bank of India Mutual Fund
 119382,BANK OF INDIA SHORT TERM FUND,Direct Plan,Growth,Debt Scheme - Short Duration Fund,1,Bank of India Mutual Fund
 119400,Baroda BNP Paribas Short Term Fund (the scheme has 2 segregated portfolios),Direct Plan,Growth Option,Debt Scheme - Short Duration Fund,1,Baroda BNP Paribas Mutual Fund
 119415,BARODA BNP PARIBAS LIQUID FUND,Direct Plan,Growth Option,Debt Scheme - Liquid Fund,1,Baroda BNP Paribas Mutual Fund
 119424,Tata Money Market Fund,Direct Plan,Growth Option,Debt Scheme - Money Market Fund,1,Tata Mutual Fund
 119498,Aditya Birla Sun Life Short Term Fund,Direct Plan,GROWTH,Debt Scheme - Short Duration Fund,1,Aditya Birla Sun Life Mutual Fund
+119501,Aditya Birla Sun Life Ultra Short Term Fund,Direct Plan,GROWTH,Debt Scheme - Ultra Short Duration Fund,1,Aditya Birla Sun Life Mutual Fund
 119511,Aditya Birla Sun Life Money Market Fund,Direct Plan,GROWTH,Debt Scheme - Money Market Fund,1,Aditya Birla Sun Life Mutual Fund
 119526,ADITYA BIRLA SUN LIFE ARBITRAGE FUND,Direct Plan,GROWTH,Hybrid Scheme - Arbitrage Fund,1,Aditya Birla Sun Life Mutual Fund
 119550,Aditya Birla Sun Life Banking & PSU Debt Fund,Direct Plan,GROWTH,Debt Scheme - Banking and PSU Fund,1,Aditya Birla Sun Life Mutual Fund
@@ -123,11 +137,13 @@ code,name,plan,option,cat,direct,amc
 119625,Sundaram Banking and PSU Debt Fund (Formerly Known as Sundaram Banking and PSU Fund),Direct Plan,GROWTH,Debt Scheme - Banking and PSU Fund,1,Sundaram Mutual Fund
 119739,Kotak Short Term Fund,Direct Plan,(Growth),Debt Scheme - Short Duration Fund,1,Kotak Mahindra Mutual Fund
 119746,Kotak Money Market Fund,Direct Plan,(Growth),Debt Scheme - Money Market Fund,1,Kotak Mahindra Mutual Fund
+119750,Kotak Ultra Short Term Fund,Direct Plan,Growth,Debt Scheme - Ultra Short Duration Fund,1,Kotak Mahindra Mutual Fund
 119766,Kotak Liquid Fund,Direct Plan,Growth,Debt Scheme - Liquid Fund,1,Kotak Mahindra Mutual Fund
 119771,Kotak Arbitrage Fund,Direct Plan,Growth,Hybrid Scheme - Arbitrage Fund,1,Kotak Mahindra Mutual Fund
 119800,SBI LIQUID FUND,Direct Plan,Growth,Debt Scheme - Liquid Fund,1,SBI Mutual Fund
 119816,SBI SHORT TERM FUND,Direct Plan,Growth,Debt Scheme - Short Duration Fund,1,SBI Mutual Fund
 119821,SBI Money Market Fund,Direct Plan,Growth,Debt Scheme - Money Market Fund,1,SBI Mutual Fund
+119828,SBI ULTRA SHORT TERM FUND,Direct Plan,Growth,Debt Scheme - Ultra Short Duration Fund,1,SBI Mutual Fund
 119833,SBI OVERNIGHT FUND,Direct Plan,Growth,Debt Scheme - Overnight Fund,1,SBI Mutual Fund
 119861,Tata Liquid Fund,Direct Plan,Growth Option,Debt Scheme - Liquid Fund,1,Tata Mutual Fund
 119949,Tata Short Term Fund,Direct Plan,Growth Option,Debt Scheme - Short Duration Fund,1,Tata Mutual Fund
@@ -148,8 +164,11 @@ code,name,plan,option,cat,direct,amc
 120507,Invesco India Money Market Fund,Direct Plan,Growth,Debt Scheme - Money Market Fund,1,Invesco Mutual Fund
 120510,Axis Short Term Fund,Direct Plan,Growth Option,Debt Scheme - Short Duration Fund,1,Axis Mutual Fund
 120537,Invesco India Liquid Fund,Direct Plan,Growth,Debt Scheme - Liquid Fund,1,Invesco Mutual Fund
+120541,Invesco India Ultra Short Term Fund,Direct Plan,Growth,Debt Scheme - Ultra Short Duration Fund,1,Invesco Mutual Fund
 120560,Invesco India Short Term Fund,Direct Plan,Growth,Debt Scheme - Short Duration Fund,1,Invesco Mutual Fund
+120676,ICICI Prudential Ultra Short term Fund,Direct Plan,Growth,Debt Scheme - Ultra Short Duration Fund,1,ICICI Prudential Mutual Fund
 120718,UTI Short Term Fund,Direct Plan,Growth,Debt Scheme - Short Duration Fund,1,UTI Mutual Fund
+120746,UTI Ultra Short Term Fund,Direct Plan,Growth,Debt Scheme - Ultra Short Duration Fund,1,UTI Mutual Fund
 120754,ICICI Prudential Short Term Fund,Direct Plan,Growth,Debt Scheme - Short Duration Fund,1,ICICI Prudential Mutual Fund
 120785,UTI - Overnight Fund,Direct Plan,Growth,Debt Scheme - Overnight Fund,1,UTI Mutual Fund
 120795,UTI - Arbitrage Fund,Direct Plan,Growth,Hybrid Scheme - Arbitrage Fund,1,UTI Mutual Fund
@@ -162,6 +181,8 @@ code,name,plan,option,cat,direct,amc
 123708,Groww Short Term Fund,Regular Plan,Growth,Debt Scheme - Short Duration Fund,0,Groww Mutual Fund
 124172,DSP Banking and PSU Debt Fund,Regular Plan,Growth,Debt Scheme - Banking and PSU Fund,0,DSP Mutual Fund
 124175,DSP Banking and PSU Debt Fund,Direct Plan,Growth,Debt Scheme - Banking and PSU Fund,1,DSP Mutual Fund
+124233,Motilal Oswal Ultra Short Term Fund,Regular Plan,Growth,Debt Scheme - Ultra Short Duration Fund,0,Motilal Oswal Mutual Fund
+124234,Motilal Oswal Ultra Short Term Fund,Direct Plan,Growth,Debt Scheme - Ultra Short Duration Fund,1,Motilal Oswal Mutual Fund
 125259,360 ONE Liquid Fund,Regular Plan,GROWTH Option,Debt Scheme - Liquid Fund,0,360 ONE Mutual Fund
 125345,360 ONE Liquid Fund,Direct Plan,GROWTH Option,Debt Scheme - Liquid Fund,1,360 ONE Mutual Fund
 125498,SBI BANKING & PSU DEBT FUND,Regular Plan,Growth,Debt Scheme - Banking and PSU Fund,0,SBI Mutual Fund
@@ -183,6 +204,8 @@ code,name,plan,option,cat,direct,amc
 134547,Nippon India Banking and PSU Debt Fund,Direct Plan,Growth Option,Debt Scheme - Banking and PSU Fund,1,Nippon India Mutual Fund
 138288,PGIM India Liquid Fund,Regular Plan,Regular Growth,Debt Scheme - Liquid Fund,0,PGIM India Mutual Fund
 138299,PGIM India Liquid Fund,Direct Plan,Direct Growth,Debt Scheme - Liquid Fund,1,PGIM India Mutual Fund
+138343,PGIM India Ultra Short Term Fund,Regular Plan,Regular Growth,Debt Scheme - Ultra Short Duration Fund,0,PGIM India Mutual Fund
+138358,PGIM India Ultra Short Term Fund,Direct Plan,Direct Growth,Debt Scheme - Ultra Short Duration Fund,1,PGIM India Mutual Fund
 139387,Invesco India Liquid Fund,Direct Plan,Growth,Debt Scheme - Liquid Fund,1,Invesco Mutual Fund
 139388,Invesco India Liquid Fund,Direct Plan,Growth,Debt Scheme - Liquid Fund,1,Invesco Mutual Fund
 139389,Invesco India Liquid Fund,Direct Plan,Growth,Debt Scheme - Liquid Fund,1,Invesco Mutual Fund
@@ -204,8 +227,18 @@ code,name,plan,option,cat,direct,amc
 142642,Mirae Asset Short Term Fund,Regular Plan,Growth,Debt Scheme - Short Duration Fund,0,Mirae Asset Mutual Fund
 143260,Parag Parikh Liquid Fund,Regular Plan,Growth,Debt Scheme - Liquid Fund,0,PPFAS Mutual Fund
 143269,Parag Parikh Liquid Fund,Direct Plan,Growth,Debt Scheme - Liquid Fund,1,PPFAS Mutual Fund
+143464,Baroda BNP Paribas Ultra Short Term Fund,Regular Plan,Growth Option,Debt Scheme - Ultra Short Duration Fund,0,Baroda BNP Paribas Mutual Fund
+143493,Nippon India Ultra Short Term Fund,Regular Plan,Growth Option,Debt Scheme - Ultra Short Duration Fund,0,Nippon India Mutual Fund
+143494,Nippon India Ultra Short Term Fund,Direct Plan,Growth Option,Debt Scheme - Ultra Short Duration Fund,1,Nippon India Mutual Fund
+143508,Baroda BNP Paribas Ultra Short Term Fund,Direct Plan,Growth Option,Debt Scheme - Ultra Short Duration Fund,1,Baroda BNP Paribas Mutual Fund
 143614,BANK OF INDIA ARBITRAGE FUND,Direct Plan,Growth,Hybrid Scheme - Arbitrage Fund,1,Bank of India Mutual Fund
 143620,BANK OF INDIA ARBITRAGE FUND,Regular Plan,Growth,Hybrid Scheme - Arbitrage Fund,0,Bank of India Mutual Fund
+144171,BANDHAN ULTRA SHORT TERM FUND,Regular Plan,Growth,Debt Scheme - Ultra Short Duration Fund,0,Bandhan Mutual Fund
+144173,BANDHAN ULTRA SHORT TERM FUND,Direct Plan,Growth,Debt Scheme - Ultra Short Duration Fund,1,Bandhan Mutual Fund
+144754,Axis Ultra Short Term Fund,Direct Plan,Growth Option,Debt Scheme - Ultra Short Duration Fund,1,Axis Mutual Fund
+144759,Axis Ultra Short Term Fund,Regular Plan,Growth Option,Debt Scheme - Ultra Short Duration Fund,0,Axis Mutual Fund
+145034,HDFC Ultra Short Term Fund,Direct Plan,Growth Option,Debt Scheme - Ultra Short Duration Fund,1,HDFC Mutual Fund
+145040,HDFC Ultra Short Term Fund,Regular Plan,Growth Option,Debt Scheme - Ultra Short Duration Fund,0,HDFC Mutual Fund
 145042,Sundaram Money Market Fund,Regular Plan,GROWTH,Debt Scheme - Money Market Fund,0,Sundaram Mutual Fund
 145050,Sundaram Money Market Fund,Direct Plan,GROWTH,Debt Scheme - Money Market Fund,1,Sundaram Mutual Fund
 145481,ADITYA BIRLA SUN LIFE OVERNIGHT FUND,Regular Plan,GROWTH,Debt Scheme - Overnight Fund,0,Aditya Birla Sun Life Mutual Fund
@@ -224,6 +257,8 @@ code,name,plan,option,cat,direct,amc
 145971,WhiteOak Capital Liquid Fund,Direct Plan,Growth Option,Debt Scheme - Liquid Fund,1,WhiteOak Capital Mutual Fund
 146061,DSP Overnight Fund,Regular Plan,Growth,Debt Scheme - Overnight Fund,0,DSP Mutual Fund
 146062,DSP Overnight Fund,Direct Plan,Growth,Debt Scheme - Overnight Fund,1,DSP Mutual Fund
+146070,Tata Ultra Short Term Fund,Regular Plan,Growth Option,Debt Scheme - Ultra Short Duration Fund,0,Tata Mutual Fund
+146075,Tata Ultra Short Term Fund,Direct Plan,Growth Option,Debt Scheme - Ultra Short Duration Fund,1,Tata Mutual Fund
 146141,Kotak Overnight Fund,Direct Plan,Growth,Debt Scheme - Overnight Fund,1,Kotak Mahindra Mutual Fund
 146142,Kotak Overnight Fund,Regular Plan,Growth,Debt Scheme - Overnight Fund,0,Kotak Mahindra Mutual Fund
 146187,BANDHAN Overnight Fund,Regular Plan,Growth,Debt Scheme - Overnight Fund,0,Bandhan Mutual Fund
@@ -246,6 +281,8 @@ code,name,plan,option,cat,direct,amc
 147214,Franklin India Overnight Fund,Direct Plan,Growth,Debt Scheme - Overnight Fund,1,Franklin Templeton Mutual Fund
 147287,HSBC Overnight Fund,Direct Plan,Growth,Debt Scheme - Overnight Fund,1,HSBC Mutual Fund
 147290,HSBC Overnight Fund,Regular Plan,Growth,Debt Scheme - Overnight Fund,0,HSBC Mutual Fund
+147307,WhiteOak Capital Ultra Short Term Fund,Regular Plan,Growth Option,Debt Scheme - Ultra Short Duration Fund,0,WhiteOak Capital Mutual Fund
+147311,WhiteOak Capital Ultra Short Term Fund,Direct Plan,Growth Option,Debt Scheme - Ultra Short Duration Fund,1,WhiteOak Capital Mutual Fund
 147377,Baroda BNP Paribas Money Market Fund,Direct Plan,Growth Option,Debt Scheme - Money Market Fund,1,Baroda BNP Paribas Mutual Fund
 147382,Baroda BNP Paribas Money Market Fund,Regular Plan,Growth Option,Debt Scheme - Money Market Fund,0,Baroda BNP Paribas Mutual Fund
 147450,Groww Overnight Fund,Direct Plan,Growth,Debt Scheme - Overnight Fund,1,Groww Mutual Fund
@@ -266,8 +303,12 @@ code,name,plan,option,cat,direct,amc
 147618,ITI Arbitrage Fund,Regular Plan,Growth Option,Hybrid Scheme - Arbitrage Fund,0,ITI Mutual Fund
 147713,ITI Overnight Fund,Direct Plan,Growth Option,Debt Scheme - Overnight Fund,1,ITI Mutual Fund
 147714,ITI Overnight Fund,Regular Plan,Growth Option,Debt Scheme - Overnight Fund,0,ITI Mutual Fund
+147731,Mahindra Manulife Ultra Short Term Fund,Direct Plan,Growth,Debt Scheme - Ultra Short Duration Fund,1,Mahindra Manulife Mutual Fund
+147734,Mahindra Manulife Ultra Short Term Fund,Regular Plan,Growth,Debt Scheme - Ultra Short Duration Fund,0,Mahindra Manulife Mutual Fund
 147736,Mirae Asset Overnight Fund,Direct Plan,Growth,Debt Scheme - Overnight Fund,1,Mirae Asset Mutual Fund
 147739,Mirae Asset Overnight Fund,Regular Plan,Growth,Debt Scheme - Overnight Fund,0,Mirae Asset Mutual Fund
+147770,LIC MF Ultra Short Term Fund,Regular Plan,Growth,Debt Scheme - Ultra Short Duration Fund,0,LIC Mutual Fund
+147772,LIC MF Ultra Short Term Fund,Direct Plan,Growth,Debt Scheme - Ultra Short Duration Fund,1,LIC Mutual Fund
 147836,JM Overnight Fund,Regular Plan,Growth Option,Debt Scheme - Overnight Fund,0,JM Financial Mutual Fund
 147837,JM Overnight Fund,Direct Plan,Growth Option,Debt Scheme - Overnight Fund,1,JM Financial Mutual Fund
 147878,Invesco India Overnight Fund,Regular Plan,Growth,Debt Scheme - Overnight Fund,0,Invesco Mutual Fund
@@ -285,18 +326,24 @@ code,name,plan,option,cat,direct,amc
 148467,Mahindra Manulife Arbitrage Fund,Regular Plan,Growth,Hybrid Scheme - Arbitrage Fund,0,Mahindra Manulife Mutual Fund
 148468,Mahindra Manulife Arbitrage Fund,Direct Plan,Growth,Hybrid Scheme - Arbitrage Fund,1,Mahindra Manulife Mutual Fund
 148512,Quant Liquid Fund,Direct Plan,Unclaimed Redemption Plan-Growth Option,Debt Scheme - Liquid Fund,1,quant Mutual Fund
+148529,Mirae Asset Ultra Short-Term Fund,Direct Plan,Growth,Debt Scheme - Ultra Short Duration Fund,1,Mirae Asset Mutual Fund
+148530,Mirae Asset Ultra Short-Term Fund,Regular Plan,Growth,Debt Scheme - Ultra Short Duration Fund,0,Mirae Asset Mutual Fund
 148534,ITI Banking & PSU Debt Fund,Direct Plan,Growth Option,Debt Scheme - Banking and PSU Fund,1,ITI Mutual Fund
 148535,ITI Banking & PSU Debt Fund,Regular Plan,Growth Option,Debt Scheme - Banking and PSU Fund,0,ITI Mutual Fund
 148727,Mahindra Manulife Short Term Fund,Regular Plan,Growth,Debt Scheme - Short Duration Fund,0,Mahindra Manulife Mutual Fund
 148729,Mahindra Manulife Short Term Fund,Direct Plan,Growth,Debt Scheme - Short Duration Fund,1,Mahindra Manulife Mutual Fund
 148833,TRUSTMF Liquid Fund,Regular Plan,Growth,Debt Scheme - Liquid Fund,0,Trust Mutual Fund
 148841,TRUSTMF Liquid Fund,Direct Plan,Growth,Debt Scheme - Liquid Fund,1,Trust Mutual Fund
+148906,ITI Ultra Short Term Fund,Regular Plan,Growth Option,Debt Scheme - Ultra Short Duration Fund,0,ITI Mutual Fund
+148913,ITI Ultra Short Term Fund,Direct Plan,Growth Option,Debt Scheme - Ultra Short Duration Fund,1,ITI Mutual Fund
 149073,TRUSTMF Short Term Fund,Regular Plan,Growth,Debt Scheme - Short Duration Fund,0,Trust Mutual Fund
 149076,TRUSTMF Short Term Fund,Direct Plan,Growth,Debt Scheme - Short Duration Fund,1,Trust Mutual Fund
 149112,Mirae Asset Money Market Fund,Direct Plan,Growth,Debt Scheme - Money Market Fund,1,Mirae Asset Mutual Fund
 149115,Mirae Asset Money Market Fund,Regular Plan,Growth,Debt Scheme - Money Market Fund,0,Mirae Asset Mutual Fund
 149116,Union Money Market Fund,Regular Plan,Growth Option,Debt Scheme - Money Market Fund,0,Union Mutual Fund
 149117,Union Money Market Fund,Direct Plan,Growth Option,Debt Scheme - Money Market Fund,1,Union Mutual Fund
+149535,Sundaram Ultra Short Term Fund (Formerly Known as Sundaram Ultra Short Duration Fund),Regular Plan,GROWTH,Debt Scheme - Ultra Short Duration Fund,0,Sundaram Mutual Fund
+149539,Sundaram Ultra Short Term Fund (Formerly Known as Sundaram Ultra Short Duration Fund),Direct Plan,GROWTH,Debt Scheme - Ultra Short Duration Fund,1,Sundaram Mutual Fund
 149550,Sundaram Arbitrage Fund(Formerly Known as Prinicpal Arbitrage Fund),Direct Plan,GROWTH,Hybrid Scheme - Arbitrage Fund,1,Sundaram Mutual Fund
 149552,Sundaram Arbitrage Fund(Formerly Known as Prinicpal Arbitrage Fund),Regular Plan,GROWTH,Hybrid Scheme - Arbitrage Fund,0,Sundaram Mutual Fund
 149585,Sundaram Short Term Fund (Formerly Known as Sundaram Short Duration Fund),Regular Plan,GROWTH,Debt Scheme - Short Duration Fund,0,Sundaram Mutual Fund
@@ -347,6 +394,8 @@ code,name,plan,option,cat,direct,amc
 152153,Helios Overnight Fund,Regular Plan,Growth,Debt Scheme - Overnight Fund,0,Helios Mutual Fund
 152162,Bajaj Finserv Banking and PSU Debt Fund,Direct Plan,Growth,Debt Scheme - Banking and PSU Fund,1,Bajaj Finserv Mutual Fund
 152165,Bajaj Finserv Banking and PSU Debt Fund,Regular Plan,Growth,Debt Scheme - Banking and PSU Fund,0,Bajaj Finserv Mutual Fund
+152825,Franklin India Ultra Short Term Fund,Direct Plan,Growth,Debt Scheme - Ultra Short Duration Fund,1,Franklin Templeton Mutual Fund
+152828,Franklin India Ultra Short Term Fund,Regular Plan,Growth,Debt Scheme - Ultra Short Duration Fund,0,Franklin Templeton Mutual Fund
 152849,WhiteOak Capital Arbitrage Fund,Direct Plan,Growth Option,Hybrid Scheme - Arbitrage Fund,1,WhiteOak Capital Mutual Fund
 152850,WhiteOak Capital Arbitrage Fund,Regular Plan,Growth Option,Hybrid Scheme - Arbitrage Fund,0,WhiteOak Capital Mutual Fund
 153035,Shriram Liquid Fund,Direct Plan,Growth,Debt Scheme - Liquid Fund,1,Shriram Mutual Fund
@@ -357,6 +406,8 @@ code,name,plan,option,cat,direct,amc
 153091,Samco Arbitrage Fund,Regular Plan,Growth,Hybrid Scheme - Arbitrage Fund,0,Samco Mutual Fund
 153187,Motilal Oswal Arbitrage Fund,Direct Plan,Growth,Hybrid Scheme - Arbitrage Fund,1,Motilal Oswal Mutual Fund
 153188,Motilal Oswal Arbitrage Fund,Regular Plan,Growth,Hybrid Scheme - Arbitrage Fund,0,Motilal Oswal Mutual Fund
+153240,Union Short Term Fund,Regular Plan,Growth Option,Debt Scheme - Ultra Short Duration Fund,0,Union Mutual Fund
+153242,Union Short Term Fund,Direct Plan,Growth Option,Debt Scheme - Ultra Short Duration Fund,1,Union Mutual Fund
 153293,Bank of India Money Market Fund,Regular Plan,Growth,Debt Scheme - Money Market Fund,0,Bank of India Mutual Fund
 153294,Bank of India Money Market Fund,Direct Plan,Growth,Debt Scheme - Money Market Fund,1,Bank of India Mutual Fund
 153426,quant Arbitrage Fund,Direct Plan,Growth Option,Hybrid Scheme - Arbitrage Fund,1,quant Mutual Fund
@@ -404,6 +455,8 @@ code,name,plan,option,cat,direct,amc
 154581,ASK Liquid Fund,Regular Plan,Growth,Debt Scheme - Liquid Fund,0,Aditya Birla Sun Life Mutual Fund
 154589,ASK Liquid Fund,Direct Plan,Growth,Debt Scheme - Liquid Fund,1,Aditya Birla Sun Life Mutual Fund
 154619,Zerodha CASE Arbitrage Fund,Direct Plan,Growth Option,Hybrid Scheme - Arbitrage Fund,1,Zerodha CASE Mutual Fund
+154621,Edelweiss Ultra Short Term Fund,Direct Plan,Growth,Debt Scheme - Ultra Short Duration Fund,1,Edelweiss Mutual Fund
+154622,Edelweiss Ultra Short Term Fund,Regular Plan,Growth,Debt Scheme - Ultra Short Duration Fund,0,Edelweiss Mutual Fund
 154635,JioBlackRock Short Term Fund,Regular Plan,Growth Option,Debt Scheme - Short Duration Fund,0,Jio BlackRock Mutual Fund
 154638,JioBlackRock Arbitrage Fund,Regular Plan,Growth Option,Hybrid Scheme - Arbitrage Fund,0,Jio BlackRock Mutual Fund
 154639,JioBlackRock Money Market Fund,Regular Plan,Growth Option,Debt Scheme - Money Market Fund,0,Jio BlackRock Mutual Fund

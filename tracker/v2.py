@@ -73,14 +73,14 @@ def brand(amc):
 
 
 # ================================================================= C2b
-def scorecard(store, asof, rf):
-    """Per category (direct plans): metrics and a 0-100 score for every scheme
+def scorecard(store, asof, rf, direct=True):
+    """Per category, one plan type: metrics and a 0-100 score for every scheme
     with at least ~10 months of history."""
     start = asof - D(days=365)
     out = {}
     cats = sorted({p["cat"] for p in store.schemes.values()})
     for cat in cats:
-        codes = [c for c in cat_peers(store, cat) if store.on(c, start + D(days=60), 70)]
+        codes = [c for c in cat_peers(store, cat, direct) if store.on(c, start + D(days=60), 70)]
         if len(codes) < 4:
             continue
         # consistency: rolling 1-month windows every 7 days

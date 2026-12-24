@@ -1,0 +1,181 @@
+"use strict";
+/* Main Dashboard. All figures come ready-made from tracker/dashboard.py; this
+   file only formats and draws them. Uses the helpers in index.html. */
+const Dash = {
+  PERIODS: ["1D", "1W", "1M", "FYTD", "ALL"],
+  NAMES: { "1D": "Latest day", "1W": "Past week", "1M": "Past month", FYTD: "This financial year", ALL: "Since first investment" },
+  SOURCES: [["amfi", "Fund NAVs", "AMFI"], ["tradingeconomics", "G-Sec yields", "TradingEconomics"], ["rbi", "TREPS", "RBI"], ["usdinr", "USD/INR", "Yahoo Finance"], ["brent", "Brent crude", "Yahoo Finance"]],
+
+  /* ------------------------------------------------------- formatting */
+  ist(s, year = true) {
+    const o = { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" };
+    const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { ...o, year: "numeric" }).formatToParts(new Date(s)).map(x => [x.type, x.value]));
+    return `${p.day} ${p.month.slice(0, 3)}${year ? " " + p.year : ""}, ${p.hour}:${p.minute} ${p.dayPeriod.toUpperCase()} IST`;
+  },
+  full(v) { return "₹" + inr0.format(Math.round(v)); },
+  signed(v) { const r = Math.round(v); return (r > 0 ? "+" : r < 0 ? "−" : "") + "₹" + inr0.format(Math.abs(r)); },
+  short(v) { const r = Math.round(v), a = Math.abs(r), s = r > 0 ? "+" : r < 0 ? "−" : ""; return s + (a >= 1e5 ? rsS(a) : "₹" + inr0.format(a)); },
+  axis(v, step) {
+    const a = Math.abs(v), [u, n] = a >= 1e7 ? [1e7, " Cr"] : a >= 1e5 ? [1e5, " L"] : [1, ""];
+    if (u === 1) return "₹" + inr0.format(v);
+    let k = 0; while (k < 4 && Math.abs(step / u * 10 ** k - Math.round(step / u * 10 ** k)) > 1e-6) k++;  // enough decimals to show the step exactly
+    return "₹" + (v / u).toFixed(k) + n;
+  },
+  ret(v) { if (nz(v)) return "N/A"; const p = v * 100, d = p !== 0 && Math.abs(p) < 0.01 ? 3 : 2, t = Math.abs(p).toFixed(d); return (+t === 0 ? "" : p > 0 ? "+" : "−") + t + "%"; },
+  tone(v) { return nz(v) || Math.round(v) === 0 ? "" : v > 0 ? "up" : "dn"; },
+  range(a, b) { const y = a.slice(0, 4) !== b.slice(0, 4); return a === b ? fmtDate(b) : `${fmtDate(a, y)} – ${fmtDate(b)}`; },
+
+  /* ---------------------------------------------------- data freshness */
+  fresh(D) {
+    const src = D.dashboard.sources || {}, last = src.amfi || null, times = Object.values(src).map(s => +new Date(s)), newest = Math.max(0, ...times);
+    const late = this.SOURCES.filter(([k]) => !src[k] || newest - new Date(src[k]) > 26 * 36e5);
+    return { src, last, late, old: !last || Date.now() - new Date(last) > 36 * 36e5 };
+  },
+  updated(D) {
+    const f = this.fresh(D), d = D.dashboard, bad = f.old || f.late.length;
+    const obs = { amfi: d.asof, tradingeconomics: (d.market.find(r => r.key === "te_y10") || {}).date, rbi: (d.market.find(r => r.key === "treps") || {}).date,
+      usdinr: (d.market.find(r => r.key === "usdinr") || {}).date, brent: (d.market.find(r => r.key === "brent") || {}).date };
+    return `<button class="when ${bad ? "late" : ""}" id="when" aria-expanded="false" aria-controls="srcs">${bad ? "⚠ " : ""}<span>Last updated: </span><span>${f.last ? this.ist(f.last) : "not yet"}</span></button>
+      <div class="srcs" id="srcs" hidden><b>Data dates</b><table>${this.SOURCES.map(([k, n, s]) => `<tr><td>${n} <span class="mut">· ${s}</span></td><td>${obs[k] ? fmtDate(obs[k], false) : "N/A"}</td></tr>`).join("")}</table>
+        ${f.old ? "<p>⚠ The last update is more than a day old.</p>" : f.late.length ? `<p>⚠ Not refreshed in the last update: ${f.late.map(x => x[1]).join(", ")}.</p>` : ""}
+        ${d.issues.map(i => `<p>⚠ ${esc(i)}</p>`).join("")}</div>`;
+  },
+  bindUpdated() {  // the panel is redrawn on reload, so it is looked up each time
+    const at = id => document.getElementById(id);
+    const set = o => { at("srcs").hidden = !o; at("when").setAttribute("aria-expanded", o); };
+    document.addEventListener("click", e => { if (e.target.closest("#when")) set(at("srcs").hidden); else if (!at("srcs").contains(e.target)) set(false); });
+    document.addEventListener("pointerdown", e => { if (!e.target.closest(".flag, .plot")) hideTip(); });  // tap elsewhere closes a note
+    document.addEventListener("keydown", e => { if (e.key === "Escape" && !at("srcs").hidden) { set(false); at("when").focus(); } });
+  },
+
+  /* ------------------------------------------------------------ page */
+  ICON: {
+    ok: '<path d="M4.5 8.2l2.3 2.3 4.7-4.9"/>', watch: '<circle cx="8" cy="8" r="2"/>', decision: '<path d="M8 4.6V8l2.2 1.6"/>',
+    review: '<path d="M8 4.5v4M8 11v.3"/>', unknown: '<path d="M5 8h6"/>', none: '<path d="M5 8h6"/>',
+  },
+  statusHtml(D) {
+    let s = D.dashboard.status;
+    if (this.fresh(D).old && !["review", "decision", "none"].includes(s.state)) s = { state: "unknown", label: "Status unavailable", reason: "The last data update is more than a day old" };
+    if (s.state === "none") return "";
+    const why = s.state === "review" ? "" : s.reason;  // a fund's own reason is in its row
+    return `<span class="stat ${s.state}"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6.6"/>${this.ICON[s.state]}</svg>${esc(s.label)}</span>${why ? `<span class="why">${esc(why)}${s.state !== "watch" && s.count > 1 ? ` (${s.count - 1} more)` : ""}</span>` : ""}`;
+  },
+  render(el, app) {
+    this.app = app; this.el = el;
+    const D = app.D, d = D.dashboard, H = app.state.horizon, P = d.periods[H], held = d.funds.length > 0, past = d.series.length > 0, st = this.statusHtml(D);
+    const seg = at => `<div class="seg" data-at="${at}" role="radiogroup" aria-label="Time period for the whole page">${this.PERIODS.map(p => `<button role="radio" data-p="${p}" aria-checked="${p === H}" tabindex="${p === H ? 0 : -1}" title="${this.NAMES[p]}">${p}</button>`).join("")}</div>`;
+    el.innerHTML = `<div class="dash"><h1 class="vh">Portfolio dashboard</h1>
+      ${App.sampleBar(D)}
+      <section class="hero-panel" aria-label="Portfolio overview">
+        <div class="hero2"><div>
+          <div class="h"><h2>Portfolio value</h2></div>
+          <div class="val"><span class="v">${this.full(d.value)}</span>${held ? `<span class="c" title="Cost of the units still held (first in, first out).${d.withdrawn > 0 ? ` Total ever invested: ${rsS(d.contributed)}. Total withdrawn: ${rsS(d.withdrawn)}.` : ""}">Capital invested <b>${rsS(d.capital)}</b></span>` : ""}</div>
+          ${past || held ? `<div class="chg" aria-live="polite">${P ? `<span class="${this.tone(P.gain)}">${this.signed(P.gain)}${nz(P.ret) ? "" : ` (${this.ret(P.ret)})`}</span><small>${this.NAMES[H]} · ${this.range(P.from, P.to)} · before tax</small>`
+            : `<span class="mut">N/A</span><small>${this.NAMES[H]} · not enough NAV history</small>`}</div>` : ""}
+        </div>
+        ${seg("top")}</div>
+        <div class="chartp">${past ? `
+          <div class="ct">Gain or loss, ${this.NAMES[H].toLowerCase()}</div>
+          <div class="plot" id="d-plot"></div>${P && P.explain ? `<p class="expl">${esc(P.explain)}</p>` : ""}`
+          : `<div class="nochart"><b>No active investments</b>The chart starts with your first investment.</div>`}</div>
+      </section>
+      <section class="block" aria-label="Fund performance"><div class="sh"><div class="h"><h2>Fund performance</h2>${st}</div>${held ? seg("funds") : ""}</div><div class="panel sec">${this.funds(d, H)}${held ? '<a class="all" href="#funds">Analyse funds one by one</a>' : ""}</div></section>
+      <section class="block" aria-label="Market overview"><div class="sh"><h2>Market overview</h2></div>${this.market(d, H)}</section></div>`;
+    // Both selectors set the same period, so the sections never show figures for different dates.
+    el.querySelectorAll(".seg").forEach(g => {
+      const pick = p => {
+        const top = g.getBoundingClientRect().top, at = g.dataset.at;
+        app.state.horizon = p; hideTip(); this.render(el, app);
+        const n = el.querySelector(`.seg[data-at="${at}"]`);
+        n.querySelector("[aria-checked=true]").focus({ preventScroll: true });
+        scrollBy(0, n.getBoundingClientRect().top - top);  // keep the selector under the pointer
+      };
+      g.querySelectorAll("button").forEach(b => b.onclick = () => pick(b.dataset.p));
+      g.onkeydown = e => { const k = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!k) return; e.preventDefault(); pick(this.PERIODS[(this.PERIODS.indexOf(H) + k + 5) % 5]); };
+    });
+    el.querySelectorAll("tr[data-code]").forEach(tr => tr.onclick = e => { if (e.ctrlKey || e.metaKey) return; e.preventDefault(); app.go(tr.dataset.code); });
+    el.querySelectorAll(".flag").forEach(b => {
+      const r = () => { const q = b.getBoundingClientRect(); showTip({ clientX: q.right - 8, clientY: q.bottom - 14 }, `<b>${esc(d.funds[+b.dataset.f].name)}</b>${d.funds[+b.dataset.f].flags.map(g => `<div>${esc(g.text)}</div>`).join("")}`); };
+      b.onmouseenter = b.onfocus = r; b.onmouseleave = b.onblur = hideTip;
+      b.onclick = e => { e.stopPropagation(); r(); };  // a tap reads the note; the rest of the row opens the fund
+      b.onkeydown = e => { if (e.key === "Escape") hideTip(); };
+    });
+    if (past) this.chart(el.querySelector("#d-plot"), d, H, P);
+  },
+
+  funds(d, H) {
+    if (!d.funds.length) return `<div class="nochart">${d.series.length ? "All holdings have been redeemed. Past performance is in the chart above." : "Funds will appear here once investments are added."}</div>`;
+    const P = d.periods[H], closed = P && Math.abs(P.closed_gain) >= 1 ? P.closed_gain : 0;
+    return `<table class="ft"><thead><tr><th scope="col">Fund</th><th scope="col">Value</th><th scope="col">Gain / loss</th><th scope="col">Return</th></tr></thead><tbody>
+      ${d.funds.map((f, i) => { const x = f.periods[H];
+        return `<tr data-code="${f.code}"><td><a class="n" href="#funds/${f.code}">${esc(f.name)}</a>${(f.flags || []).length ? `<button type="button" class="flag ${f.flags.some(g => g.level === "red") ? "red" : ""}" data-f="${i}" aria-label="Note on ${esc(f.name)}: ${esc(f.flags.map(g => g.text).join(". "))}">*</button>` : ""}${x && x.partial ? `<small>since ${fmtDate(x.from, false)}</small>` : ""}</td><td>${rsS(f.value)}</td>
+          <td>${x ? `<span class="${this.tone(x.gain)}">${this.short(x.gain)}</span>` : '<span class="mut">N/A</span>'}</td><td>${x ? `<span class="${this.tone(x.gain)}">${this.ret(x.ret)}</span>` : '<span class="mut">N/A</span>'}</td></tr>`; }).join("")}
+      ${closed ? `<tr><td class="mut">Redeemed funds</td><td class="mut">₹0</td><td><span class="${this.tone(closed)}">${this.short(closed)}</span></td><td></td></tr>` : ""}</tbody></table>`;
+  },
+  market(d, H) {
+    let na = false;
+    return `<ul class="cards">${d.market.map(r => {
+      const c = r.changes[H], v = nz(r.value) ? "N/A" : r.kind === "rate" ? r.value.toFixed(2) + "%" : (r.kind === "inr" ? "₹" : "$") + r.value.toFixed(2);
+      if (!c) na = true;
+      const x = c && +c.chg.toFixed(r.kind === "rate" ? 0 : 2), s = !c ? "" : x > 0 ? "+" : x < 0 ? "−" : "";
+      const t = !c ? "N/A" : `${x ? `<i aria-hidden="true">${x > 0 ? "▲" : "▼"}</i> ` : ""}${s}${r.kind === "rate" ? Math.abs(x) + " bps" : Math.abs(x).toFixed(2) + "%"}`;
+      const tt = !c ? "Not enough history yet" : c.from ? `Compared with ${fmtDate(c.from)}` : `Change over a ${H === "1D" ? "day" : "month"}, as published by ${r.source}`;
+      return `<li class="card2"><span class="cn">${esc(r.name)}</span><span class="cv">${v}</span><span class="cc ${c ? "" : "mut"}" title="${esc(tt)}">${t}</span>
+        <span class="cd ${r.stale ? "stale" : ""}">${r.stale ? "⚠ last reading " : ""}${r.date ? fmtDate(r.date, false) + " · " : ""}${esc(r.source)}</span></li>`; }).join("")}</ul>
+      ${na ? `<p class="note">N/A: not enough history for this period yet.</p>` : ""}`;
+  },
+
+  /* A smooth line that passes through every point and never overshoots
+     between them (monotone cubic), so it cannot show a gain that did not happen. */
+  smooth(pts) {
+    const n = pts.length, f = v => v.toFixed(2);
+    if (n < 3) return pts.map((p, i) => (i ? "L" : "M") + f(p[0]) + " " + f(p[1])).join("");
+    const h = [], g = [], m = [];
+    for (let i = 0; i < n - 1; i++) { h[i] = pts[i + 1][0] - pts[i][0]; g[i] = (pts[i + 1][1] - pts[i][1]) / h[i]; }
+    m[0] = g[0]; m[n - 1] = g[n - 2];
+    for (let i = 1; i < n - 1; i++) { const a = 2 * h[i] + h[i - 1], b = h[i] + 2 * h[i - 1]; m[i] = g[i - 1] * g[i] <= 0 ? 0 : (a + b) / (a / g[i - 1] + b / g[i]); }
+    return pts.slice(1).reduce((d, p, i) => d + `C${f(pts[i][0] + h[i] / 3)} ${f(pts[i][1] + m[i] * h[i] / 3)} ${f(p[0] - h[i] / 3)} ${f(p[1] - m[i + 1] * h[i] / 3)} ${f(p[0])} ${f(p[1])}`, `M${f(pts[0][0])} ${f(pts[0][1])}`);
+  },
+
+  /* ----------------------------------------------------------- charts */
+  chart(el, d, H, P) {
+    const all = d.series;
+    if (!P) { el.innerHTML = '<div class="nochart">Not enough NAV history for this period.</div>'; return; }
+    let S = all.filter(p => p[0] >= P.from && p[0] <= P.to);
+    if (H === "1D") S = S.slice(-2);
+    if (!S.length) { el.innerHTML = '<div class="nochart">No holdings in this period.</div>'; return; }
+    // gain since the period began; ends exactly on the figure shown above the chart
+    const base = S.at(-1)[3] - P.gain, G = S.map(p => p[3] - base), end = Math.round(P.gain), col = end > 0 ? "var(--hi-gain)" : end < 0 ? "var(--hi-loss)" : "#B9B6FF";
+    const W = Math.max(260, el.clientWidth), small = W < 520, Ht = small ? 230 : 320, two = S.length <= 2, L = small ? 58 : 74, R = 14, T = 22, B = 28;
+    const tm = p => pd(p[0]).getTime(), x0 = tm(S[0]), x1 = tm(S.at(-1));
+    let lo = Math.min(0, ...G), hi = Math.max(0, ...G);
+    const floor = Math.max(1, S.at(-1)[1] * 0.00002);  // a flat day stays flat instead of being blown up
+    if (hi - lo < floor) { const m = (hi + lo) / 2; lo = m - floor / 2; hi = m + floor / 2; }
+    const pad = (hi - lo) * 0.1; hi += pad; if (lo < 0) lo -= pad;
+    const ticks = niceTicks(lo, hi, 4), step = ticks[1] - ticks[0] || 1;
+    const px = two ? (W - L - R) * 0.12 : 0, X = t => x1 === x0 ? (L + W - R) / 2 : L + px + (t - x0) / (x1 - x0) * (W - L - R - 2 * px), Y = v => Ht - B - (v - lo) / (hi - lo) * (Ht - T - B);
+    const line = this.smooth(S.map((p, i) => [X(tm(p)), Y(G[i])])), y0 = Y(0);
+    let s = `<svg width="${W}" height="${Ht}" aria-hidden="true"><defs><linearGradient id="gfill" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${end < 0 ? y0 : T}" y2="${end < 0 ? Ht - B : y0}"><stop offset="0" stop-color="${col}" stop-opacity="${end < 0 ? 0.04 : 0.38}"/><stop offset="1" stop-color="${col}" stop-opacity="${end < 0 ? 0.38 : 0.04}"/></linearGradient></defs>`
+      + ticks.map(t => `<line x1="${L}" x2="${W - R}" y1="${Y(t)}" y2="${Y(t)}" stroke="#fff" stroke-opacity="${Math.abs(t) < step / 1e3 ? 0.45 : 0.1}" ${Math.abs(t) < step / 1e3 ? 'stroke-dasharray="4 4"' : ""}/><text x="${L - 8}" y="${Y(t) + 4}" text-anchor="end">${Math.abs(t) < step / 1e3 ? "₹0" : (t > 0 ? "+" : "−") + this.axis(Math.abs(t), step)}</text>`).join("");
+    const long = x1 - x0 > 300 * 864e5, nx = two ? S.length - 1 : Math.max(1, Math.min(small ? 3 : 6, Math.floor((x1 - x0) / 864e5)));
+    for (let i = 0; i <= nx; i++) { const t = nx ? x0 + (x1 - x0) * i / nx : x0, q = new Date(t);
+      s += `<text x="${X(t)}" y="${Ht - 6}" text-anchor="${two ? "middle" : i === 0 ? "start" : i === nx ? "end" : "middle"}">${long ? MON[q.getMonth()] + " " + q.getFullYear() : q.getDate() + " " + MON[q.getMonth()]}</text>`; }
+    const at = d2 => S.find(p => p[0] >= d2), fl = d.flows.filter(f => f[0] >= S[0][0] && f[0] <= S.at(-1)[0]);
+    s += `<g class="draw">${S.length > 1 ? `<path d="${line}L${X(x1)} ${y0}L${X(x0)} ${y0}Z" fill="url(#gfill)"/>` : ""}<path d="${line}" fill="none" stroke="${col}" stroke-width="${small ? 2.4 : 3}" stroke-linejoin="round" stroke-linecap="round"/>
+      <circle cx="${X(x1)}" cy="${Y(G.at(-1))}" r="9" fill="${col}" opacity=".25"/><circle cx="${X(x1)}" cy="${Y(G.at(-1))}" r="4.5" fill="${col}"/></g>
+      <line class="xh" y1="${T}" y2="${Ht - B}" stroke="#fff" stroke-opacity=".5" stroke-dasharray="2 3" visibility="hidden"/><circle class="hd" r="5.5" fill="${col}" stroke="#fff" stroke-width="2" visibility="hidden"/></svg><span class="vh" aria-live="polite"></span>`;
+    el.innerHTML = s;
+    el.tabIndex = 0; el.setAttribute("role", "group");
+    el.setAttribute("aria-label", `Gain or loss chart, ${this.NAMES[H].toLowerCase()}: ends at ${this.signed(P.gain)} on ${fmtDate(S.at(-1)[0])}. Use the left and right arrow keys to read each day.`);
+    const xh = el.querySelector(".xh"), hd = el.querySelector(".hd"), say = el.querySelector("[aria-live]"); let cur = S.length - 1;
+    const show = (i, e) => { cur = i; const p = S[i], x = X(tm(p)), r = el.getBoundingClientRect(), f = fl.filter(q => at(q[0]) === p);
+      xh.setAttribute("x1", x); xh.setAttribute("x2", x); hd.setAttribute("cx", x); hd.setAttribute("cy", Y(G[i])); [xh, hd].forEach(n => n.setAttribute("visibility", "visible"));
+      const row = (a, b) => `<div class="tr"><span>${a}</span><b>${b}</b></div>`;
+      showTip(e || { clientX: r.left + x, clientY: r.top + Y(G[i]) }, `<b>${fmtDate(p[0])}</b>${row("Gain or loss", this.signed(G[i]))}${row("Portfolio value", this.full(p[1]))}${row("Capital invested", this.full(p[2]))}${f.map(q => row(q[1] > 0 ? "Invested" : "Redeemed", rsS(Math.abs(q[1])))).join("")}`);
+      if (!e) say.textContent = `${fmtDate(p[0])}: gain or loss ${this.signed(G[i])}, value ${this.full(p[1])}, invested ${this.full(p[2])}`; };
+    const hide = () => { hideTip(); [xh, hd].forEach(n => n.setAttribute("visibility", "hidden")); };
+    const near = e => { const x = e.clientX - el.getBoundingClientRect().left; let b = 0; S.forEach((p, i) => { if (Math.abs(X(tm(p)) - x) < Math.abs(X(tm(S[b])) - x)) b = i; }); return b; };
+    el.onpointermove = el.onpointerdown = e => show(near(e), e); el.onpointerleave = e => { if (e.pointerType === "mouse") hide(); }; el.onblur = hide;
+    el.onkeydown = e => { const k = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (k) { e.preventDefault(); show(Math.max(0, Math.min(S.length - 1, cur + k))); } else if (e.key === "Escape") hide(); };
+  },
+};

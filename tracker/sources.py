@@ -12,6 +12,7 @@ import time
 import urllib.parse
 import urllib.request
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from email.utils import parsedate_to_datetime
 
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -163,6 +164,67 @@ def gsec_10y():
         return None
 
 
+# ------------------------------------------- G-sec yields (TradingEconomics)
+TE_URL = "https://tradingeconomics.com/india/government-bond-yield"
+TE_TENORS = {"GIND2Y:IND": "te_y2", "GIND3Y:IND": "te_y3", "GIND5Y:IND": "te_y5", "GIND10YR:IND": "te_y10"}
+
+
+def parse_te_yields(page: str, today: dt.date):
+    """{series: {"date", "value", "d", "m", "y"}} from the page's bond table.
+    d, m and y are the changes TradingEconomics publishes over a day, a month
+    and a year, in percentage points."""
+    out = {}
+    head = re.search(r"<th>\s*Bonds\s*</th>(.*?)</tr>", page, re.S)
+    cols = re.findall(r">\s*(Yield|Day|Month|Year|Date)\s*<", head.group(1)) if head else []
+    if cols != ["Yield", "Day", "Month", "Year", "Date"]:
+        raise ValueError("bond table layout changed")
+    for sym, key in TE_TENORS.items():
+        row = re.search(r'<tr[^>]*data-symbol="' + re.escape(sym) + r'"[^>]*>(.*?)</tr>', page[head.end():], re.S)
+        if not row:
+            continue
+        cells = [text_of(c.encode()).strip() for c in re.findall(r"<td[^>]*>(.*?)</td>", row.group(1), re.S)]
+        val, (d, m, y) = float(cells[1]), (float(c.rstrip("%")) for c in cells[3:6])
+        when = dt.datetime.strptime(f"{cells[6]}/{today.year}", "%b/%d/%Y").date()
+        if when > today + dt.timedelta(days=1):  # a December date read in January
+            when = when.replace(year=when.year - 1)
+        if not 0 < val < 25:
+            raise ValueError(f"implausible yield {val} for {key}")
+        out[key] = {"date": when, "value": val, "d": d, "m": m, "y": y}
+    return out
+
+
+def gsec_yields(today: dt.date):
+    try:
+        out = parse_te_yields(get(TE_URL).decode("utf-8", "ignore"), today)
+    except Exception as e:  # noqa: BLE001
+        warn(f"G-sec yields (TradingEconomics) failed: {e}")
+        return {}
+    missing = set(TE_TENORS.values()) - set(out)
+    if missing:
+        warn(f"G-sec yields (TradingEconomics) missing: {sorted(missing)}")
+    return out
+
+
+# ---------------------------------------------- USD/INR and Brent (Yahoo)
+def yahoo_closes(symbol: str, label: str, rng: str = "1mo"):
+    """{date: daily close} from Yahoo Finance's chart feed (unofficial), the
+    source the USD/INR tracker already uses. The latest day can be intraday;
+    the next run replaces it with the close."""
+    url = ("https://query1.finance.yahoo.com/v8/finance/chart/" + urllib.parse.quote(symbol)
+           + f"?range={rng}&interval=1d")
+    try:
+        r = json.loads(get(url))["chart"]["result"][0]
+        off = r["meta"].get("gmtoffset", 0)
+        out = {}
+        for t, c in zip(r["timestamp"], r["indicators"]["quote"][0]["close"]):
+            if c is not None:
+                out[(dt.datetime.fromtimestamp(t, dt.timezone.utc) + dt.timedelta(seconds=off)).date()] = round(c, 4)
+        return out
+    except Exception as e:  # noqa: BLE001
+        warn(f"{label} (Yahoo Finance) failed: {e}")
+        return {}
+
+
 # ---------------------------------------------------------- FBIL T-bills
 def fbil_tbills():
     """FBIL T-bill benchmark rates. Returns {date: {tenor: rate}} for the
@@ -182,6 +244,31 @@ def fbil_tbills():
 
 
 # ------------------------------------------------------------- RBI TREPS
+def _overnight_rates(t: str) -> dict:
+    seg = t[t.find("A. Overnight Segment"):]
+    call = re.search(r"Call Money ([\d,]+\.\d+) (\d+\.\d+)", seg)
+    treps = re.search(r"Triparty Repo ([\d,]+\.\d+) (\d+\.\d+)", seg)
+    if not treps:
+        return {}
+    out = {"treps": float(treps.group(2))}
+    if call:
+        out["call"] = float(call.group(2))
+    return out
+
+
+def rbi_money_market_archive(first: int, last: int, workers: int = 4):
+    """Older daily releases, read by RBI press release number (backfill only)."""
+    def one(n):
+        try:
+            t = text_of(get(f"https://www.rbi.org.in/Scripts/BS_PressReleaseDisplay.aspx?prid={n}", timeout=30, tries=2))
+            m = re.search(r"Money Market Operations as on ([A-Z][a-z]+ \d{1,2}, \d{4})", t)
+            return (dt.datetime.strptime(m.group(1), "%B %d, %Y").date(), _overnight_rates(t)) if m else None
+        except Exception:  # noqa: BLE001
+            return None
+    with ThreadPoolExecutor(workers) as ex:
+        return {d: r for d, r in filter(None, ex.map(one, range(first, last + 1))) if r}
+
+
 def rbi_money_market():
     """Overnight TREPS and call money weighted average rates from RBI's
     daily 'Money Market Operations' press releases (via the RSS feed)."""
@@ -199,14 +286,9 @@ def rbi_money_market():
         try:
             d = dt.datetime.strptime(m.group(1).strip(), "%B %d, %Y").date()
             link = re.search(r"<link>(.*?)</link>", item, re.S).group(1).strip()
-            t = text_of(get(link))
-            seg = t[t.find("A. Overnight Segment"):]
-            call = re.search(r"Call Money ([\d,]+\.\d+) (\d+\.\d+)", seg)
-            treps = re.search(r"Triparty Repo ([\d,]+\.\d+) (\d+\.\d+)", seg)
-            if treps:
-                out[d] = {"treps": float(treps.group(2))}
-                if call:
-                    out[d]["call"] = float(call.group(2))
+            rates = _overnight_rates(text_of(get(link)))
+            if rates:
+                out[d] = rates
         except Exception as e:  # noqa: BLE001
             warn(f"RBI money market release '{title}' failed: {e}")
     return out

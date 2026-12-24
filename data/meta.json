@@ -5,9 +5,36 @@
   "Debt Scheme - Money Market Fund",
   "Debt Scheme - Overnight Fund",
   "Debt Scheme - Short Duration Fund",
+  "Debt Scheme - Ultra Short Duration Fund",
   "Hybrid Scheme - Arbitrage Fund"
  ],
- "last_fetch": "2026-12-23T17:33+05:30",
+ "last_fetch": "2026-12-24T08:01+05:30",
  "backfill_days": 560,
- "aum_backfilled": true
+ "aum_backfilled": true,
+ "source_ok": {
+  "amfi": "2026-12-24T07:58+05:30",
+  "cnbc": "2026-12-24T08:00+05:30",
+  "tradingeconomics": "2026-12-24T08:00+05:30",
+  "usdinr": "2026-12-24T08:00+05:30",
+  "brent": "2026-12-24T08:00+05:30",
+  "fbil": "2026-12-24T08:00+05:30",
+  "rbi": "2026-12-24T08:00+05:30"
+ },
+ "archived_cats": [
+  "Debt Scheme - Banking and PSU Fund",
+  "Debt Scheme - Liquid Fund",
+  "Debt Scheme - Money Market Fund",
+  "Debt Scheme - Overnight Fund",
+  "Debt Scheme - Short Duration Fund",
+  "Debt Scheme - Ultra Short Duration Fund",
+  "Hybrid Scheme - Arbitrage Fund"
+ ],
+ "bench_codes": [
+  147849,
+  151365,
+  152327,
+  153179,
+  153443
+ ],
+ "archive_plans": "all"
 }
