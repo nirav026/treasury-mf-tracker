@@ -1,5 +1,15 @@
 [
  {
+  "time": "2026-12-25T00:10+05:30",
+  "title": "1005CIFL291 Bond Yield and Price — BSE:1005CIFL291",
+  "source": "TradingView",
+  "link": "https://news.google.com/rss/articles/CBMiYkFVX3lxTFB0ZUlVaUZyd0xxdHJES1JQeVVDeDFISmZWQ2drRmtOSXNFXzFhTjc5d3lzOVAxbnRwTkxCNmp3enYtejhpQTVMcjYwaF9kUnJibWpoN1VLZHh1U3lGMHE4UHdB?oc=5",
+  "tags": [
+   "Rates"
+  ],
+  "query": "India bond yields"
+ },
+ {
   "time": "2026-12-24T23:39+05:30",
   "title": "Opinion: Two regions, one rural squeeze — India’s inflation divide",
   "source": "Telangana Today",
@@ -30,6 +40,16 @@
    "Inflation"
   ],
   "query": "India CPI inflation"
+ },
+ {
+  "time": "2026-12-24T21:39+05:30",
+  "title": "Oman bond auction draws $501mn of bids for $338mn issue",
+  "source": "IntelliNews",
+  "link": "https://news.google.com/rss/articles/CBMiigFBVV95cUxPM21mdnFlNjZLbGo5RmxSdU9vdDJEcWtoY0dzaTJzcWxPT0lDWmg3QkhDcnMyRzZxSDlISzV1ekJQd2I0aGQ2alVNenpkOGhrc0JPWlRKdG9od1dQc3ZNZ0xNdHFVQkdqclRkOTRCd3FhSEFUMUczM2ZaNFlhZXJYMWRDYVBPX0FlckE?oc=5",
+  "tags": [
+   "Rates"
+  ],
+  "query": "India government bond auction"
  },
  {
   "time": "2026-12-24T20:57+05:30",
