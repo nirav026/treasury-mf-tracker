@@ -121,6 +121,7 @@ Pages other than Funds compare each fund with its **category median**.
 
    ```
    gh secret set HOLDINGS_JSON < holdings.json
+   # an optional "note" in the file is shown at the top of both pages, e.g. that dates are tentative
    gh workflow run build.yml
    ```
 

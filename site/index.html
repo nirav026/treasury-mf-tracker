@@ -197,7 +197,7 @@ const App = {
     document.querySelectorAll(".view").forEach(v => v.classList.toggle("on", v.id === "v-" + tab));
     this["v_" + tab](document.getElementById("v-" + tab));
   },
-  sampleBar(D) { return D.sample ? `<div class="warnbar">${esc(D.sample_note || "Preview with a fictional portfolio. These are not company holdings.")}</div>` : ""; },
+  sampleBar(D) { return D.note ? `<div class="warnbar">${esc(D.note)}</div>` : D.sample ? `<div class="warnbar">${esc(D.sample_note || "Preview with a fictional portfolio. These are not company holdings.")}</div>` : ""; },
   v_dashboard(el) { Dash.render(el, this); },
 
   v_funds(el) { Fund.render(el, this, this.state.code); },

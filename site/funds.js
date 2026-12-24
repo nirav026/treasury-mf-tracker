@@ -46,6 +46,7 @@ const Fund = {
   hero(o, X, H) {
     const R = this.ref(o), C = o.compare[H], B = C && C.ref, end = B ? B.r[B.at] : null, gap = B ? C.ours.r[B.at] - end : null,
       late = B && B.at < C.days.length - 1 ? ` Benchmark published up to ${fmtDate(C.days[B.at])}, so both are compared to that day.` : "";  // same last day for both
+    const upto = late ? `, to ${fmtDate(C.days[B.at], false)}` : "";
     const st = (l, v, t = "", c = "") => `<div><dt>${l}</dt><dd class="${c}" ${t ? `title="${esc(t)}"` : ""}>${v}</dd></div>`;
     const off = o.ref.official ? ` (${o.ref.official})` : "", note = o.ref.kind === "official" ? `Benchmark: ${o.ref.name}. It has no costs, while our return is after the fund's costs.${late}` : o.ref.kind === "benchmark" ? `Measured with ${o.ref.via}, the nearest free match, after its costs. The official benchmark${off} needs a paid licence.` : `No free benchmark matches this category${off ? `; the official one is ${o.ref.official}` : ""}. The middle fund of the category is shown instead.`;
     const tip = `Growth in each fund's price from the same first day. Our return above can differ slightly, as it counts when money was added. ${note}`;
@@ -56,7 +57,7 @@ const Fund = {
         <div class="chg" aria-live="polite">${X ? `<span class="${Dash.tone(X.gain)}">${Dash.signed(X.gain)} (${Dash.ret(X.ret)})</span><small>${this.NAMES[H]} · ${Dash.range(X.from, X.to)} · before tax</small>` : `<span class="mut">N/A</span><small>${this.NAMES[H]} · not enough history</small>`}</div>
       </div></div>
       <dl class="stats">${st("Capital invested", rsS(o.capital), "Cost of the units still held, first in first out")}${st("Share of portfolio", this.p(o.share, 1))}
-        ${st(`${R.short} return`, Dash.ret(end), `${o.ref.kind === "median" ? "Price growth" : o.ref.name + ". Growth"} over the period, as in the chart.${late}`)}${st(`Against ${R.short.toLowerCase()}`, this.bp(gap), `Our fund's return less the benchmark's. 100 bps is 1%.${late}`, this.bt(gap))}</dl>
+        ${st(`${R.short} return${upto}`, Dash.ret(end), `${o.ref.kind === "median" ? "Price growth" : o.ref.name + ". Growth"} over the period, as in the chart.${late}`)}${st(`Against ${R.short.toLowerCase()}${upto}`, this.bp(gap), `Our fund's return less the benchmark's. 100 bps is 1%.${late}`, this.bt(gap))}</dl>
       <div class="chartp"><div class="ch"><span class="ct">Return, ${this.NAMES[H].toLowerCase()}<button type="button" class="flag" data-tip="${esc(tip)}" aria-label="About this chart: ${esc(tip)}">*</button></span>
           <button type="button" role="switch" class="sw2" id="f-peers" aria-checked="${this.s.peers && !!(C && C.peers.length)}" ${C && C.peers.length ? "" : `disabled title="No similar fund has enough prices for this period"`}><span>Peer Comparison</span><i></i></button></div>
         <div class="plot" id="f-main"></div><ul class="lgd" id="f-lgd" aria-label="Lines in the chart"></ul></div>
