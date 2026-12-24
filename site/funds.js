@@ -37,7 +37,7 @@ const Fund = {
       ${gone ? '<div class="warnbar">That fund is not in the current holdings, so the largest holding is shown instead.</div>' : ""}
       ${o.stale ? `<div class="warnbar">This fund's latest price is from ${fmtDate(o.nav_date)}, so the figures below may be out of date.</div>` : ""}
       <div class="fbar"><label><span class="vh">Fund</span><select id="fsel" aria-label="Choose a fund">${all.map(f => `<option value="${f.code}" ${f === o ? "selected" : ""}>${esc(f.name)}</option>`).join("")}</select></label>
-        ${this.seg("h", Dash.PERIODS.map(p => [p, p, this.NAMES[p]]), H, "Time period for the whole page")}</div>
+        ${this.seg("h", Dash.PERIODS.map(p => [p, p, this.NAMES[p]]), H, "Time period for the portfolio and funds")}</div>
       ${this.hero(o, X, H)}
       ${this.ASSESSMENT ? this.verdict(o) : ""}</div>`;
     this.bind(el, app, o, H);

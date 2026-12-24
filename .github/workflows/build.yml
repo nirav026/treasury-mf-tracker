@@ -7,6 +7,8 @@ on:
     - cron: "15 18 * * *"
     # 10:30 IST: picks up RBI's money market release (TREPS) and any late NAVs.
     - cron: "0 5 * * *"
+    # Weekdays at 09:07, 12:07, 15:07 and 18:07 IST: the day's G-sec yields, USD/INR and Brent.
+    - cron: "37 3,6,9,12 * * 1-5"
   workflow_dispatch:
   push:
     branches: [main]

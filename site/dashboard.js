@@ -63,7 +63,7 @@ const Dash = {
   render(el, app) {
     this.app = app; this.el = el;
     const D = app.D, d = D.dashboard, H = app.state.horizon, P = d.periods[H], held = d.funds.length > 0, past = d.series.length > 0, st = this.statusHtml(D);
-    const seg = at => `<div class="seg" data-at="${at}" role="radiogroup" aria-label="Time period for the whole page">${this.PERIODS.map(p => `<button role="radio" data-p="${p}" aria-checked="${p === H}" tabindex="${p === H ? 0 : -1}" title="${this.NAMES[p]}">${p}</button>`).join("")}</div>`;
+    const seg = at => `<div class="seg" data-at="${at}" role="radiogroup" aria-label="Time period for the portfolio and funds">${this.PERIODS.map(p => `<button role="radio" data-p="${p}" aria-checked="${p === H}" tabindex="${p === H ? 0 : -1}" title="${this.NAMES[p]}">${p}</button>`).join("")}</div>`;
     el.innerHTML = `<div class="dash"><h1 class="vh">Portfolio dashboard</h1>
       ${App.sampleBar(D)}
       <section class="hero-panel" aria-label="Portfolio overview">
@@ -80,7 +80,7 @@ const Dash = {
           : `<div class="nochart"><b>No active investments</b>The chart starts with your first investment.</div>`}</div>
       </section>
       <section class="block" aria-label="Fund performance"><div class="sh"><div class="h"><h2>Fund performance</h2>${st}</div>${held ? seg("funds") : ""}</div><div class="panel sec">${this.funds(d, H)}${held ? '<a class="all" href="#funds">Analyse funds one by one</a>' : ""}</div></section>
-      <section class="block" aria-label="Market overview"><div class="sh"><h2>Market overview</h2></div>${this.market(d, H)}</section></div>`;
+      <section class="block" aria-label="Market overview"><div class="sh"><h2>Market overview</h2><small class="mut">Change since previous day</small></div>${this.market(d)}</section></div>`;
     // Both selectors set the same period, so the sections never show figures for different dates.
     el.querySelectorAll(".seg").forEach(g => {
       const pick = p => {
@@ -112,17 +112,14 @@ const Dash = {
           <td>${x ? `<span class="${this.tone(x.gain)}">${this.short(x.gain)}</span>` : '<span class="mut">N/A</span>'}</td><td>${x ? `<span class="${this.tone(x.gain)}">${this.ret(x.ret)}</span>` : '<span class="mut">N/A</span>'}</td></tr>`; }).join("")}
       ${closed ? `<tr><td class="mut">Redeemed funds</td><td class="mut">₹0</td><td><span class="${this.tone(closed)}">${this.short(closed)}</span></td><td></td></tr>` : ""}</tbody></table>`;
   },
-  market(d, H) {
-    let na = false;
+  market(d) {  // always one day, whatever period is chosen above
     return `<ul class="cards">${d.market.map(r => {
-      const c = r.changes[H], v = nz(r.value) ? "N/A" : r.kind === "rate" ? r.value.toFixed(2) + "%" : (r.kind === "inr" ? "₹" : "$") + r.value.toFixed(2);
-      if (!c) na = true;
+      const c = r.changes["1D"], v = nz(r.value) ? "N/A" : r.kind === "rate" ? r.value.toFixed(2) + "%" : (r.kind === "inr" ? "₹" : "$") + r.value.toFixed(2);
       const x = c && +c.chg.toFixed(r.kind === "rate" ? 0 : 2), s = !c ? "" : x > 0 ? "+" : x < 0 ? "−" : "";
       const t = !c ? "N/A" : `${x ? `<i aria-hidden="true">${x > 0 ? "▲" : "▼"}</i> ` : ""}${s}${r.kind === "rate" ? Math.abs(x) + " bps" : Math.abs(x).toFixed(2) + "%"}`;
-      const tt = !c ? "Not enough history yet" : c.from ? `Compared with ${fmtDate(c.from)}` : `Change over a ${H === "1D" ? "day" : "month"}, as published by ${r.source}`;
+      const tt = !c ? "No reading for the previous day" : c.from ? `Compared with ${fmtDate(c.from)}` : `Change from the previous day, as published by ${r.source}`;
       return `<li class="card2"><span class="cn">${esc(r.name)}</span><span class="cv">${v}</span><span class="cc ${c ? "" : "mut"}" title="${esc(tt)}">${t}</span>
-        <span class="cd ${r.stale ? "stale" : ""}">${r.stale ? "⚠ last reading " : ""}${r.date ? fmtDate(r.date, false) + " · " : ""}${esc(r.source)}</span></li>`; }).join("")}</ul>
-      ${na ? `<p class="note">N/A: not enough history for this period yet.</p>` : ""}`;
+        <span class="cd ${r.stale ? "stale" : ""}">${r.stale ? "⚠ last reading " : ""}${r.date ? fmtDate(r.date, false) + " · " : ""}${esc(r.source)}</span></li>`; }).join("")}</ul>`;
   },
 
   /* A smooth line that passes through every point and never overshoots

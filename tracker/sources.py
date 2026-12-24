@@ -206,6 +206,17 @@ def gsec_yields(today: dt.date):
 
 
 # ---------------------------------------------- USD/INR and Brent (Yahoo)
+def trading_day(t: dt.datetime, future: bool) -> dt.date:
+    """The day a price belongs to, from its exchange-local time. Futures open
+    their next session at 18:00, so an evening price is the next weekday's."""
+    d = t.date()
+    if future and t.hour >= 18:
+        d += dt.timedelta(days=1)
+        while d.weekday() > 4:
+            d += dt.timedelta(days=1)
+    return d
+
+
 def yahoo_closes(symbol: str, label: str, rng: str = "1mo"):
     """{date: daily close} from Yahoo Finance's chart feed (unofficial), the
     source the USD/INR tracker already uses. The latest day can be intraday;
@@ -218,7 +229,8 @@ def yahoo_closes(symbol: str, label: str, rng: str = "1mo"):
         out = {}
         for t, c in zip(r["timestamp"], r["indicators"]["quote"][0]["close"]):
             if c is not None:
-                out[(dt.datetime.fromtimestamp(t, dt.timezone.utc) + dt.timedelta(seconds=off)).date()] = round(c, 4)
+                at = dt.datetime.fromtimestamp(t, dt.timezone.utc) + dt.timedelta(seconds=off)
+                out[trading_day(at, symbol.endswith("=F"))] = round(c, 4)
         return out
     except Exception as e:  # noqa: BLE001
         warn(f"{label} (Yahoo Finance) failed: {e}")

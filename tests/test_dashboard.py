@@ -199,15 +199,23 @@ class Market(unittest.TestCase):
     def test_changes(self):
         d = dt.date(2026, 12, 22)
         m = {"treps": {d: "6.02", d - DAY: 5.94, d - DAY * 7: 6.08}, "te_y2": {d: 6.83}, "te_y2_d": {d: -0.118}, "te_y2_m": {d: -0.019},
-             "usdinr": {d: 92.0, d - DAY * 30: 91.0}}
-        r = {x["key"]: x for x in DB.market_rows(m, d, None)}
+             "usdinr": {d: 92.0, d - DAY * 4: 91.0}, "brent": {d: 90.0, d - DAY * 9: 80.0}}
+        r = {x["key"]: x for x in DB.market_rows(m, d)}
         self.assertEqual(r["treps"]["changes"]["1D"]["chg"], 8.0)
-        self.assertEqual(r["treps"]["changes"]["1W"]["chg"], -6.0)
-        self.assertIsNone(r["treps"]["changes"]["1M"]); self.assertIsNone(r["te_y2"]["changes"]["1W"]); self.assertIsNone(r["te_y2"]["changes"]["ALL"])
+        self.assertEqual(set(r["treps"]["changes"]), {"1D"})
         self.assertEqual(r["te_y2"]["changes"]["1D"], {"chg": -11.8, "basis": "published"})
-        self.assertAlmostEqual(r["usdinr"]["changes"]["1M"]["chg"], 1.1, places=2)
-        self.assertIsNone(r["brent"]["value"])
-        self.assertTrue(DB.market_rows(m, d + DAY * 9, None)[0]["stale"])
+        self.assertEqual(r["usdinr"]["changes"]["1D"]["chg"], 1.1)  # over a long weekend
+        self.assertIsNone(r["brent"]["changes"]["1D"])  # the reading before is too old
+        self.assertIsNone(r["te_y3"]["value"])
+        self.assertTrue(DB.market_rows(m, d + DAY * 9)[0]["stale"])
+
+    def test_evening_oil_price_belongs_to_the_next_session(self):
+        at = lambda day, h: dt.datetime(2026, 12, day, h, 5)  # noqa: E731
+        self.assertEqual(S.trading_day(at(23, 23), True), dt.date(2026, 12, 24))
+        self.assertEqual(S.trading_day(at(23, 17), True), dt.date(2026, 12, 23))
+        self.assertEqual(S.trading_day(at(23, 0), True), dt.date(2026, 12, 23))
+        self.assertEqual(S.trading_day(at(20, 19), True), dt.date(2026, 12, 21))  # Sunday evening
+        self.assertEqual(S.trading_day(at(23, 23), False), dt.date(2026, 12, 23))  # currencies
 
     PAGE = ('<table><tr><th>Bonds</th><th>Yield</th><th></th><th>Day</th><th>Month</th><th>Year</th><th>Date</th></tr>'
             + "".join(f'<tr data-symbol="{s}"><td>x</td><td id="p">6.83 </td><td></td><td>-0.118%</td><td>0.070%</td><td>1.016%</td><td>Dec/31 </td></tr>' for s in S.TE_TENORS) + '</table>')

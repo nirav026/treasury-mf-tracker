@@ -37,7 +37,7 @@ Fund gains add up exactly to the portfolio gain. Funds sold during a period appe
 | ALL | First investment |
 
 A fund bought part-way through a period is measured from its purchase and marked "since ...".
-Market changes are measured from each indicator's own latest reading.
+The market cards do not follow the period: they always show the change from the previous day.
 
 ## Explanation under the chart
 
@@ -63,14 +63,14 @@ Shown in the Fund performance section only. The badge beside the heading gives t
 | Indicator | Source | Change shown |
 |---|---|---|
 | Overnight TREPS | RBI daily release | bps, from stored readings |
-| 2Y, 3Y, 5Y, 10Y G-sec | TradingEconomics | bps. 1D and 1M as published there; other periods from stored readings |
+| 2Y, 3Y, 5Y, 10Y G-sec | TradingEconomics | bps, the day change as published there |
 | USD/INR, Brent | Yahoo Finance | %, from stored readings |
 
-If no reading exists within 5 days of the period's start, N/A is shown. Nothing is interpolated.
+The change is from the reading before the latest one. If that is more than 5 days older, N/A is shown.
+Brent prices after 18:00 New York time belong to the next trading day.
 
 ## Limits
 
-- G-sec 1W, FYTD and ALL fill in as daily readings build up (stored since 23 Dec 2026).
 - NAV history is kept for 800 days. Gains since the first investment stay correct beyond that, but the chart starts later.
 - The latest USD/INR, Brent and G-sec values can be intraday; the next run replaces them.
 - IDCW (dividend) payouts and bonus units are not supported; use growth plans.

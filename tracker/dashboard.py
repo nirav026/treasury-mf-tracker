@@ -558,34 +558,25 @@ MARKET = (("treps", "Overnight TREPS", "rate", "RBI"), ("te_y2", "India 2Y G-Sec
 STALE_MARKET_DAYS = 5
 
 
-def market_rows(m, today, first):
-    """Latest reading and change per period: bps for rates, % for prices."""
+def market_rows(m, today):
+    """Latest reading and its change from the previous reading: bps for rates,
+    % for prices. Always one day, whatever period the page shows."""
     out = []
     for key, name, kind, source in MARKET:
         obs = {d: float(v) for d, v in m.get(key, {}).items()}
-        row = {"key": key, "name": name, "kind": kind, "source": source, "value": None, "date": None, "changes": {}}
+        row = {"key": key, "name": name, "kind": kind, "source": source, "value": None, "date": None, "changes": {"1D": None}}
         out.append(row)
         if not obs:
             continue
         ds = sorted(obs); e = ds[-1]
         row.update(value=obs[e], date=e.isoformat(), stale=(today - e).days > STALE_MARKET_DAYS)
-        for p in PERIODS:
-            pub = {"1D": "_d", "1M": "_m"}.get(p)
-            got = m.get(key + pub, {}).get(e) if pub else None
-            if got is not None:  # change as published by the source
-                row["changes"][p] = {"chg": round(float(got) * 100, 1), "basis": "published"}
-                continue
-            if p == "1D":
-                s = ds[-2] if len(ds) > 1 and (e - ds[-2]).days <= 5 else None
-            else:
-                t = {"1W": e - D(days=7), "1M": e - D(days=30), "FYTD": fy_start(e), "ALL": first - D(days=1) if first else None}[p]
-                i = bisect.bisect_right(ds, t) - 1 if t else -1
-                s = ds[i] if i >= 0 and (t - ds[i]).days <= 5 else None
-            if s is None:
-                row["changes"][p] = None
-                continue
+        got = m.get(key + "_d", {}).get(e)
+        if got is not None:  # change as published by the source
+            row["changes"]["1D"] = {"chg": round(float(got) * 100, 1), "basis": "published"}
+        elif len(ds) > 1 and (e - ds[-2]).days <= 5:
+            s = ds[-2]
             c = (obs[e] - obs[s]) * 100 if kind == "rate" else (obs[e] / obs[s] - 1) * 100
-            row["changes"][p] = {"chg": round(c, 1 if kind == "rate" else 2), "from": s.isoformat(), "basis": "readings"}
+            row["changes"]["1D"] = {"chg": round(c, 1 if kind == "rate" else 2), "from": s.isoformat(), "basis": "readings"}
     return out
 
 
@@ -596,7 +587,7 @@ def build(store, ledgers, holdings_all, m, alerts, peers_of, today, source_ok=No
     decisions = holdings_all.get("decisions", [])
     e = pf.asof
     out = {"asof": e.isoformat() if e else None, "first": pf.first.isoformat() if pf.first else None,
-           "sources": source_ok or {}, "market": market_rows(m, today, pf.first), "periods": {}, "funds": [],
+           "sources": source_ok or {}, "market": market_rows(m, today), "periods": {}, "funds": [],
            "status": status(pf, alerts, decisions), "issues": list(pf.issues), "value": 0, "capital": 0,
            "contributed": 0, "withdrawn": 0, "realised": 0, "series": [], "flows": []}
     out["issues"] += [w for l in ledgers.values() for w in l.waiting]
