@@ -577,6 +577,8 @@ def market_rows(m, today):
             s = ds[-2]
             c = (obs[e] - obs[s]) * 100 if kind == "rate" else (obs[e] / obs[s] - 1) * 100
             row["changes"]["1D"] = {"chg": round(c, 1 if kind == "rate" else 2), "from": s.isoformat(), "basis": "readings"}
+            if kind != "rate":
+                row["changes"]["1D"]["was"] = obs[s]  # the page shows the move in rupees or dollars too
     return out
 
 

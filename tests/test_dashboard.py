@@ -205,6 +205,8 @@ class Market(unittest.TestCase):
         self.assertEqual(set(r["treps"]["changes"]), {"1D"})
         self.assertEqual(r["te_y2"]["changes"]["1D"], {"chg": -11.8, "basis": "published"})
         self.assertEqual(r["usdinr"]["changes"]["1D"]["chg"], 1.1)  # over a long weekend
+        self.assertEqual(r["usdinr"]["changes"]["1D"]["was"], 91.0)
+        self.assertNotIn("was", r["treps"]["changes"]["1D"])
         self.assertIsNone(r["brent"]["changes"]["1D"])  # the reading before is too old
         self.assertIsNone(r["te_y3"]["value"])
         self.assertTrue(DB.market_rows(m, d + DAY * 9)[0]["stale"])

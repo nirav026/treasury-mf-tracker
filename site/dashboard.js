@@ -129,16 +129,26 @@ const Dash = {
       got.push(r.name);
       let c = x.change;
       if (!c) c = x.date === r.date ? r.changes["1D"] : r.date && pd(x.date) - pd(r.date) <= 5 * 864e5 ? { chg: (x.value - r.value) * 100, from: r.date, basis: "readings" } : null;
+      if (c && !c.was && r.kind !== "rate") {  // the helper sends only the %: use the saved reading it was worked out from, if that agrees
+        const old = [(r.changes["1D"] || {}).was, r.value].find(p => p && +((x.value / p - 1) * 100).toFixed(2) === c.chg);
+        c = { ...c, was: old };
+      }
       Object.assign(r, { value: x.value, date: x.date, stale: (Date.now() - pd(x.date)) / 864e5 > 6, changes: { "1D": c && typeof c.chg === "number" ? c : null } });
     }
     if (got.length) d.live = { at: L.at, names: got };
     return got;
   },
+  /* One day's move: bps for rates; rupees or dollars, then %, for prices. */
+  move(r, c) {
+    const rate = r.kind === "rate", pct = +c.chg.toFixed(2);
+    const n = rate ? +c.chg.toFixed(0) : +(r.value - (c.was || r.value / (1 + c.chg / 100))).toFixed(2), x = n || (rate ? 0 : pct);
+    const s = x > 0 ? "+" : x < 0 ? "−" : "", arrow = x ? `<i aria-hidden="true">${x > 0 ? "▲" : "▼"}</i> ` : "";
+    return arrow + s + (rate ? Math.abs(n) + " bps" : `${r.kind === "inr" ? "₹" : "$"}${Math.abs(n).toFixed(2)} (${pct ? s : ""}${Math.abs(pct).toFixed(2)}%)`);
+  },
   market(d) {  // always one day, whatever period is chosen above
     return `<ul class="cards">${d.market.map(r => {
       const c = r.changes["1D"], v = nz(r.value) ? "N/A" : r.kind === "rate" ? r.value.toFixed(2) + "%" : (r.kind === "inr" ? "₹" : "$") + r.value.toFixed(2);
-      const x = c && +c.chg.toFixed(r.kind === "rate" ? 0 : 2), s = !c ? "" : x > 0 ? "+" : x < 0 ? "−" : "";
-      const t = !c ? "N/A" : `${x ? `<i aria-hidden="true">${x > 0 ? "▲" : "▼"}</i> ` : ""}${s}${r.kind === "rate" ? Math.abs(x) + " bps" : Math.abs(x).toFixed(2) + "%"}`;
+      const t = c ? this.move(r, c) : "N/A";
       const tt = !c ? "No reading for the previous day" : c.from ? `Compared with ${fmtDate(c.from)}` : `Change from the previous day, as published by ${r.source}`;
       return `<li class="card2"><span class="cn">${esc(r.name)}</span><span class="cv">${v}</span><span class="cc ${c ? "" : "mut"}" title="${esc(tt)}">${t}</span>
         <span class="cd ${r.stale ? "stale" : ""}">${r.stale ? "⚠ last reading " : ""}${r.date ? fmtDate(r.date, false) + (d.live && d.live.names.includes(r.name) && r.kind !== "rate" ? ", " + this.hm(d.live.at) : "") + " · " : ""}${esc(r.source)}</span></li>`; }).join("")}</ul>`;
