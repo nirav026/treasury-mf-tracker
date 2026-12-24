@@ -1,6 +1,7 @@
 /* Market helper: a Cloudflare Worker that reads USD/INR, Brent and TREPS when
-   someone presses reload on the dashboard. It handles no portfolio data and
-   needs no keys. Same sources and rules as tracker/sources.py. G-Sec yields
+   someone presses reload on the dashboard, and starts the nightly build on time.
+   It handles no portfolio data. Its one key, GITHUB_KEY, is a Worker secret that
+   can only start this repository's workflows. Same sources and rules as tracker/sources.py. G-Sec yields
    are not here: TradingEconomics turns away automated requests from Workers.
    See docs/market-helper.md */
 const SITES = ["https://nirav026.github.io", "https://treasury.blurgs.com", "http://localhost:8765"];
@@ -25,7 +26,9 @@ export function tradingDay(local, future) {
 
 export function yahoo(body, future) {
   const r = JSON.parse(body).chart.result[0], by = {};
-  r.timestamp.forEach((t, i) => { const c = r.indicators.quote[0].close[i]; if (c != null) by[tradingDay((t + (r.meta.gmtoffset || 0)) * 1000, future)] = round(c, 4); });
+  const m = r.meta, day = t => tradingDay((t + (m.gmtoffset || 0)) * 1000, future);
+  // Yahoo sometimes leaves today's bar empty while trading; the latest price is then only in meta.
+  r.timestamp.forEach((t, i) => { const c = r.indicators.quote[0].close[i] ?? (m.regularMarketTime && day(m.regularMarketTime) === day(t) ? m.regularMarketPrice : null); if (c != null) by[day(t)] = round(c, 4); });
   const ds = Object.keys(by).sort(), e = ds.at(-1), s = ds.at(-2);
   const near = s && Date.parse(e) - Date.parse(s) <= 5 * DAY;
   return { value: by[e], date: e, change: near ? { chg: round((by[e] / by[s] - 1) * 100, 2), from: s, basis: "readings" } : null };
@@ -68,5 +71,21 @@ export default {
     const out = await collect(), body = JSON.stringify(out);
     if (!out.failed.length) ctx.waitUntil(caches.default.put(key, new Response(body, { headers: { "Cache-Control": `max-age=${KEEP}` } })));
     return new Response(body, { headers: h });
+  },
+  /* Cron trigger "15 18 * * *" (23:45 IST). GitHub's own schedule often starts hours late. */
+  async scheduled(event, env) {
+    let why = "";
+    for (let i = 0; i < 3; i++) {
+      if (i) await new Promise(r => setTimeout(r, 5000));
+      try {
+        const r = await fetch("https://api.github.com/repos/nirav026/treasury-mf-tracker/actions/workflows/build.yml/dispatches", {
+          method: "POST", body: '{"ref":"main"}', signal: AbortSignal.timeout(10000),
+          headers: { Authorization: `Bearer ${env.GITHUB_KEY}`, Accept: "application/vnd.github+json", "User-Agent": "market-figures" },
+        });
+        if (r.ok) return console.log("nightly update started");
+        why = `GitHub answered ${r.status}`;
+      } catch (e) { why = e.message; }
+    }
+    throw new Error(`nightly update not started: ${why}`);
   },
 };

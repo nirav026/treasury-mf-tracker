@@ -217,6 +217,25 @@ def trading_day(t: dt.datetime, future: bool) -> dt.date:
     return d
 
 
+def parse_yahoo(r: dict, future: bool) -> dict:
+    """{date: close}. Yahoo sometimes leaves today's bar empty while trading;
+    the latest price is then only in meta."""
+    m = r["meta"]
+
+    def day(t):
+        at = dt.datetime.fromtimestamp(t, dt.timezone.utc) + dt.timedelta(seconds=m.get("gmtoffset", 0))
+        return trading_day(at, future)
+
+    last = day(m["regularMarketTime"]) if m.get("regularMarketTime") else None
+    out = {}
+    for t, c in zip(r["timestamp"], r["indicators"]["quote"][0]["close"]):
+        if c is None and day(t) == last:
+            c = m.get("regularMarketPrice")
+        if c is not None:
+            out[day(t)] = round(c, 4)
+    return out
+
+
 def yahoo_closes(symbol: str, label: str, rng: str = "1mo"):
     """{date: daily close} from Yahoo Finance's chart feed (unofficial), the
     source the USD/INR tracker already uses. The latest day can be intraday;
@@ -224,14 +243,7 @@ def yahoo_closes(symbol: str, label: str, rng: str = "1mo"):
     url = ("https://query1.finance.yahoo.com/v8/finance/chart/" + urllib.parse.quote(symbol)
            + f"?range={rng}&interval=1d")
     try:
-        r = json.loads(get(url))["chart"]["result"][0]
-        off = r["meta"].get("gmtoffset", 0)
-        out = {}
-        for t, c in zip(r["timestamp"], r["indicators"]["quote"][0]["close"]):
-            if c is not None:
-                at = dt.datetime.fromtimestamp(t, dt.timezone.utc) + dt.timedelta(seconds=off)
-                out[trading_day(at, symbol.endswith("=F"))] = round(c, 4)
-        return out
+        return parse_yahoo(json.loads(get(url))["chart"]["result"][0], symbol.endswith("=F"))
     except Exception as e:  # noqa: BLE001
         warn(f"{label} (Yahoo Finance) failed: {e}")
         return {}

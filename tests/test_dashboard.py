@@ -217,6 +217,13 @@ class Market(unittest.TestCase):
         self.assertEqual(S.trading_day(at(20, 19), True), dt.date(2026, 12, 21))  # Sunday evening
         self.assertEqual(S.trading_day(at(23, 23), False), dt.date(2026, 12, 23))  # currencies
 
+    def test_empty_bar_uses_the_latest_price_of_that_day_only(self):
+        ts = lambda d, h: int(dt.datetime(2026, 12, d, h, tzinfo=dt.timezone.utc).timestamp())
+        r = {"meta": {"gmtoffset": -18000, "regularMarketTime": ts(24, 14), "regularMarketPrice": 87.59},
+             "timestamp": [ts(22, 5), ts(23, 5), ts(24, 14)],
+             "indicators": {"quote": [{"close": [None, 90.65, None]}]}}
+        self.assertEqual(S.parse_yahoo(r, True), {dt.date(2026, 12, 23): 90.65, dt.date(2026, 12, 24): 87.59})
+
     PAGE = ('<table><tr><th>Bonds</th><th>Yield</th><th></th><th>Day</th><th>Month</th><th>Year</th><th>Date</th></tr>'
             + "".join(f'<tr data-symbol="{s}"><td>x</td><td id="p">6.83 </td><td></td><td>-0.118%</td><td>0.070%</td><td>1.016%</td><td>Dec/31 </td></tr>' for s in S.TE_TENORS) + '</table>')
 

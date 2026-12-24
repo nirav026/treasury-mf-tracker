@@ -3,7 +3,7 @@ name: Build tracker
 on:
   schedule:
     # Times are UTC. 23:45 IST every night: after AMFI publishes the day's NAVs (by ~23:00 IST).
-    # GitHub can start a scheduled run late when it is busy.
+    # GitHub often starts scheduled runs hours late, so the Worker in helper/ starts this one on time; this is the backup.
     - cron: "15 18 * * *"
     # 10:30 IST: picks up RBI's money market release (TREPS) and any late NAVs.
     - cron: "0 5 * * *"

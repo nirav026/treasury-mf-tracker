@@ -1,8 +1,8 @@
 # Market helper
 
 Browsers may not read Yahoo Finance or RBI directly, so the reload button asks a small Cloudflare Worker
-(`helper/market.mjs`) for USD/INR, Brent and TREPS. It handles no portfolio data, needs no
-keys and answers only the addresses in `SITES`. An answer is reused for 60 seconds.
+(`helper/market.mjs`) for USD/INR, Brent and TREPS. It handles no portfolio data and
+answers only the addresses in `SITES`. An answer is reused for 60 seconds.
 
 - Fund and portfolio figures still come from the scheduled build.
 - If the helper or a source fails, the saved figures stay and the page says so.
@@ -15,5 +15,16 @@ keys and answers only the addresses in `SITES`. An answer is reused for 60 secon
 2. Paste `helper/market.mjs` without the word `export` in front of its functions (keep `export default`), and deploy.
 3. Put the Worker's address in the holdings file as `"market_helper"` and set the `HOLDINGS_JSON` secret again.
    It is published only inside the encrypted data.
+
+## Starting the nightly build on time
+
+GitHub's own schedule often starts hours late, so the Worker also starts the build at 23:45 IST. The GitHub schedule stays as a backup.
+
+1. Worker > Settings > Trigger events: add the cron `15 18 * * *` (UTC).
+2. On GitHub, create a fine-grained token for this repository only, with Actions: Read and write and nothing else.
+3. Worker > Settings > Runtime variables and secrets: add it as a **Secret** named `GITHUB_KEY`. Never put it in a file.
+
+When the token expires the build falls back to GitHub's late schedule. Replace the secret with a new token.
+A failed start shows as an error under the Worker's Observability tab.
 
 If the site moves to a new address, add it to `SITES` and deploy again.
