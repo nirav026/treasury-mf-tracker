@@ -8,17 +8,17 @@
   "Debt Scheme - Ultra Short Duration Fund",
   "Hybrid Scheme - Arbitrage Fund"
  ],
- "last_fetch": "2026-12-24T09:18+05:30",
+ "last_fetch": "2026-12-24T09:41+05:30",
  "backfill_days": 560,
  "aum_backfilled": true,
  "source_ok": {
-  "amfi": "2026-12-24T09:17+05:30",
-  "cnbc": "2026-12-24T09:17+05:30",
-  "tradingeconomics": "2026-12-24T09:17+05:30",
-  "usdinr": "2026-12-24T09:17+05:30",
-  "brent": "2026-12-24T09:17+05:30",
-  "fbil": "2026-12-24T09:17+05:30",
-  "rbi": "2026-12-24T09:17+05:30"
+  "amfi": "2026-12-24T09:40+05:30",
+  "cnbc": "2026-12-24T09:40+05:30",
+  "tradingeconomics": "2026-12-24T09:40+05:30",
+  "usdinr": "2026-12-24T09:40+05:30",
+  "brent": "2026-12-24T09:40+05:30",
+  "fbil": "2026-12-24T09:40+05:30",
+  "rbi": "2026-12-24T09:40+05:30"
  },
  "archived_cats": [
   "Debt Scheme - Banking and PSU Fund",
