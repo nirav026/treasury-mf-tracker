@@ -1,0 +1,72 @@
+/* Market helper: a Cloudflare Worker that reads USD/INR, Brent and TREPS when
+   someone presses reload on the dashboard. It handles no portfolio data and
+   needs no keys. Same sources and rules as tracker/sources.py. G-Sec yields
+   are not here: TradingEconomics turns away automated requests from Workers.
+   See docs/market-helper.md */
+const SITES = ["https://nirav026.github.io", "https://treasury.blurgs.com", "http://localhost:8765"];
+const KEEP = 60;  // seconds an answer is reused, so the sources are not asked too often
+const UA = { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36" };
+const DAY = 864e5, iso = t => new Date(t).toISOString().slice(0, 10), round = (x, n) => +x.toFixed(n);
+const text = h => h.replace(/<(script|style)[\s\S]*?<\/\1>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;|&#160;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+
+async function get(url) {
+  const r = await fetch(url, { headers: UA, signal: AbortSignal.timeout(10000) });
+  if (r.status !== 200) throw new Error(`${new URL(url).hostname} answered ${r.status}`);
+  return r.text();
+}
+
+/* The day a price belongs to: futures open their next session at 18:00 local. */
+export function tradingDay(local, future) {
+  const d = new Date(local);
+  let t = Math.floor(local / DAY) * DAY;
+  if (future && d.getUTCHours() >= 18) do t += DAY; while ([0, 6].includes(new Date(t).getUTCDay()));
+  return iso(t);
+}
+
+export function yahoo(body, future) {
+  const r = JSON.parse(body).chart.result[0], by = {};
+  r.timestamp.forEach((t, i) => { const c = r.indicators.quote[0].close[i]; if (c != null) by[tradingDay((t + (r.meta.gmtoffset || 0)) * 1000, future)] = round(c, 4); });
+  const ds = Object.keys(by).sort(), e = ds.at(-1), s = ds.at(-2);
+  const near = s && Date.parse(e) - Date.parse(s) <= 5 * DAY;
+  return { value: by[e], date: e, change: near ? { chg: round((by[e] / by[s] - 1) * 100, 2), from: s, basis: "readings" } : null };
+}
+
+export function treps(page) {
+  const t = text(page), m = t.slice(t.indexOf("A. Overnight Segment")).match(/Triparty Repo ([\d,]+\.\d+) (\d+\.\d+)/);
+  return m ? +m[2] : null;
+}
+
+async function rbi() {
+  const rss = await get("https://www.rbi.org.in/pressreleases_rss.xml"), days = {};
+  for (const [, item] of rss.matchAll(/<item>([\s\S]*?)<\/item>/g)) {
+    const title = (item.match(/<title>([\s\S]*?)<\/title>/) || [])[1] || "", m = title.replace(/<!\[CDATA\[|\]\]>/g, "").trim().match(/^Money Market Operations as on (.+)$/);
+    const link = (item.match(/<link>([\s\S]*?)<\/link>/) || [])[1];
+    if (m && link && /^https?:\/\/(www\.)?rbi\.org\.in\//i.test(link.trim())) days[iso(Date.parse(m[1] + " UTC"))] = link.trim();
+  }
+  const d = Object.keys(days).sort().at(-1);
+  if (!d) return null;
+  const value = treps(await get(days[d]));
+  return value == null ? null : { value, date: d };  // the page works out the change from the reading it holds
+}
+
+export async function collect(now = Date.now()) {
+  const q = s => `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(s)}?range=1mo&interval=1d`;
+  const jobs = { usdinr: get(q("USDINR=X")).then(b => yahoo(b, false)), brent: get(q("BZ=F")).then(b => yahoo(b, true)), treps: rbi() };
+  const out = { at: new Date(now).toISOString(), rows: {}, failed: [] };
+  await Promise.all(Object.entries(jobs).map(([k, p]) => p.then(v => { if (v) out.rows[k] = v; else out.failed.push(k); }, e => { out.failed.push(k); console.log(k, e.message); })));
+  return out;
+}
+
+export default {
+  async fetch(req, env, ctx) {
+    const origin = req.headers.get("Origin"), ok = SITES.includes(origin);
+    const h = { "Content-Type": "application/json", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", Vary: "Origin", ...(ok ? { "Access-Control-Allow-Origin": origin } : {}) };
+    if (req.method !== "GET") return new Response("{}", { status: 405, headers: h });
+    if (!ok) return new Response("{}", { status: 403, headers: h });
+    const key = new Request("https://cache.local/market"), hit = await caches.default.match(key);
+    if (hit) return new Response(await hit.text(), { headers: h });
+    const out = await collect(), body = JSON.stringify(out);
+    if (!out.failed.length) ctx.waitUntil(caches.default.put(key, new Response(body, { headers: { "Cache-Control": `max-age=${KEEP}` } })));
+    return new Response(body, { headers: h });
+  },
+};

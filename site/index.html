@@ -176,8 +176,12 @@ const App = {
     b.classList.add("busy"); said.textContent = "";
     let msg;
     try {
-      const [D] = await Promise.all([Gate.data(), new Promise(r => setTimeout(r, 600))]);  // long enough to see it turn
+      const [D, L] = await Promise.all([Gate.data(), this.D.helper ? Dash.live(this.D.helper).catch(() => null) : null, new Promise(r => setTimeout(r, 600))]);  // long enough to see it turn
       msg = D.generated === this.D.generated ? "Already up to date" : "Updated";
+      if (this.D.helper) {  // its address comes with the encrypted data
+        const got = L ? Dash.merge(D.dashboard, L) : [];
+        msg = got.length ? "Updated: " + got.join(", ") : "Couldn’t get live prices. Showing the last saved ones.";
+      }
       const y = scrollY;
       this.D = D; document.getElementById("upd-when").innerHTML = Dash.updated(D);
       this.show(this.state.tab); scrollTo(0, y);

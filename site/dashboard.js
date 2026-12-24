@@ -25,6 +25,7 @@ const Dash = {
   tone(v) { return nz(v) || Math.round(v) === 0 ? "" : v > 0 ? "up" : "dn"; },
   range(a, b) { const y = a.slice(0, 4) !== b.slice(0, 4); return a === b ? fmtDate(b) : `${fmtDate(a, y)} – ${fmtDate(b)}`; },
 
+  hm(t) { return new Date(t).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", hour12: true }).toUpperCase(); },
   /* ---------------------------------------------------- data freshness */
   fresh(D) {
     const src = D.dashboard.sources || {}, last = src.amfi || null, times = Object.values(src).map(s => +new Date(s)), newest = Math.max(0, ...times);
@@ -112,6 +113,27 @@ const Dash = {
           <td>${x ? `<span class="${this.tone(x.gain)}">${this.short(x.gain)}</span>` : '<span class="mut">N/A</span>'}</td><td>${x ? `<span class="${this.tone(x.gain)}">${this.ret(x.ret)}</span>` : '<span class="mut">N/A</span>'}</td></tr>`; }).join("")}
       ${closed ? `<tr><td class="mut">Redeemed funds</td><td class="mut">₹0</td><td><span class="${this.tone(closed)}">${this.short(closed)}</span></td><td></td></tr>` : ""}</tbody></table>`;
   },
+  /* Newer market figures from the helper (helper/market.mjs), put into the saved
+     ones. Portfolio and fund figures never change here, and G-Sec yields wait for the
+     scheduled update. Returns the names that were read. */
+  async live(url) {
+    const r = await fetch(url, { cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(15000) });
+    if (!r.ok) throw new Error("helper " + r.status);
+    return r.json();
+  },
+  merge(d, L) {
+    const got = [];
+    for (const r of d.market) {
+      const x = L.rows[r.key];
+      if (!x || typeof x.value !== "number" || !/^\d{4}-\d\d-\d\d$/.test(x.date) || (r.date && x.date < r.date)) continue;
+      got.push(r.name);
+      let c = x.change;
+      if (!c) c = x.date === r.date ? r.changes["1D"] : r.date && pd(x.date) - pd(r.date) <= 5 * 864e5 ? { chg: (x.value - r.value) * 100, from: r.date, basis: "readings" } : null;
+      Object.assign(r, { value: x.value, date: x.date, stale: (Date.now() - pd(x.date)) / 864e5 > 6, changes: { "1D": c && typeof c.chg === "number" ? c : null } });
+    }
+    if (got.length) d.live = { at: L.at, names: got };
+    return got;
+  },
   market(d) {  // always one day, whatever period is chosen above
     return `<ul class="cards">${d.market.map(r => {
       const c = r.changes["1D"], v = nz(r.value) ? "N/A" : r.kind === "rate" ? r.value.toFixed(2) + "%" : (r.kind === "inr" ? "₹" : "$") + r.value.toFixed(2);
@@ -119,7 +141,7 @@ const Dash = {
       const t = !c ? "N/A" : `${x ? `<i aria-hidden="true">${x > 0 ? "▲" : "▼"}</i> ` : ""}${s}${r.kind === "rate" ? Math.abs(x) + " bps" : Math.abs(x).toFixed(2) + "%"}`;
       const tt = !c ? "No reading for the previous day" : c.from ? `Compared with ${fmtDate(c.from)}` : `Change from the previous day, as published by ${r.source}`;
       return `<li class="card2"><span class="cn">${esc(r.name)}</span><span class="cv">${v}</span><span class="cc ${c ? "" : "mut"}" title="${esc(tt)}">${t}</span>
-        <span class="cd ${r.stale ? "stale" : ""}">${r.stale ? "⚠ last reading " : ""}${r.date ? fmtDate(r.date, false) + " · " : ""}${esc(r.source)}</span></li>`; }).join("")}</ul>`;
+        <span class="cd ${r.stale ? "stale" : ""}">${r.stale ? "⚠ last reading " : ""}${r.date ? fmtDate(r.date, false) + (d.live && d.live.names.includes(r.name) && r.kind !== "rate" ? ", " + this.hm(d.live.at) : "") + " · " : ""}${esc(r.source)}</span></li>`; }).join("")}</ul>`;
   },
 
   /* A smooth line that passes through every point and never overshoots

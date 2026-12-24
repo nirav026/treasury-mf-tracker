@@ -970,7 +970,7 @@ def main():
     payload = {
         "dashboard": dash, "fund_pages": pages,
         "generated": dt.datetime.now(S.IST).isoformat(timespec="minutes"),
-        "asof": asof.isoformat(), "sample": sample, "sample_note": holdings.get("preview_note") if sample else None, "note": holdings.get("note"),
+        "asof": asof.isoformat(), "sample": sample, "sample_note": holdings.get("preview_note") if sample else None, "note": holdings.get("note"), "helper": holdings.get("market_helper"),
     }
     body = json.dumps(payload, default=str, separators=(",", ":")).encode()
     SITE.mkdir(exist_ok=True)
