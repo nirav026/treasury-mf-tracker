@@ -2,7 +2,7 @@
 
 A daily dashboard for a corporate treasury's mutual fund book. A GitHub Actions job collects
 data, works out the V1 analytics and publishes an **encrypted** page to GitHub Pages. You open it
-on any device with a passphrase; the page decrypts the data in your browser.
+on any device with your email and password; the page decrypts the data in your browser.
 
 ## Dashboard
 
@@ -83,12 +83,12 @@ Pages other than Funds compare each fund with its **category median**.
 ## Privacy
 
 - Holdings are **never** in the repo. They are read from the `HOLDINGS_JSON` secret.
-- Everything about the portfolio is encrypted (AES-256-GCM, key from the passphrase with
-  PBKDF2-SHA256, 310,000 rounds) before publishing. The public site holds only `data.enc`.
+- Everything about the portfolio is encrypted (AES-256-GCM, with a new key each build that only
+  the accounts in `site/accounts.json` can unlock) before publishing. The public site holds only `data.enc`.
 - `data/` (committed) holds public market data and the NAVs of every scheme in the tracked
   categories, which shows which categories are tracked but not what you hold or how much.
 
-- Sign-in with Google accounts, limited to a list of emails: see [docs/sign-in.md](docs/sign-in.md).
+- Email and password sign-in, one account per person: see [docs/sign-in.md](docs/sign-in.md).
 
 ## Setting your real holdings
 

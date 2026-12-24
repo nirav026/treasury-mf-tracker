@@ -39,7 +39,6 @@ select, input[type=search] { font: inherit; padding: 6px 10px; border: 1px solid
 details { margin-top: 8px; } details summary { cursor: pointer; color: var(--text-secondary); font-size: 12px; }
 #gate { max-width: 380px; margin: 14vh auto; background: var(--surface-1); border: 1px solid var(--line); border-radius: 14px; padding: 26px; }
 #gate h1 { font-size: 19px; margin: 0 0 6px; }
-#gate input[type=password] { width: 100%; padding: 11px; font-size: 15px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); color: var(--text-primary); margin: 14px 0 8px; }
 .btn { padding: 10px 16px; border: 0; border-radius: 9px; background: var(--s1); color: #fff; cursor: pointer; }
 .link { background: none; border: 0; color: var(--text-secondary); text-decoration: underline; cursor: pointer; font-size: 12px; padding: 0; }
 .err { color: var(--bad-text); font-size: 13px; min-height: 18px; }
@@ -49,79 +48,57 @@ details { margin-top: 8px; } details summary { cursor: pointer; color: var(--tex
 </head>
 <body>
 <div id="skel" hidden role="status" aria-label="Loading"><div class="sk-top"></div><div class="sk-in"><i style="width:120px"></i><i class="b"></i><i style="width:220px"></i><i class="c"></i><div><i class="d"></i><i class="d"></i></div></div></div>
-<div id="gate">
+<div id="gate" hidden>
   <img class="gate-logo" src="assets/blurgs-logo.png" alt="Blurgs.ai" width="150" height="50">
   <h1>Treasury dashboard</h1>
-  <div id="gate-google" hidden>
-    <button class="google" id="google" type="button"><svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.7 1.2 9.2 3.6l6.9-6.9C35.9 2.4 30.5 0 24 0 14.6 0 6.5 5.4 2.6 13.2l8 6.2C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M47 24.6c0-1.6-.2-3.1-.4-4.6H24v9h12.9c-.6 3-2.3 5.5-4.8 7.2l7.7 6C44.4 38 47 31.8 47 24.6z"/><path fill="#FBBC05" d="M10.5 28.6c-.5-1.5-.8-3-.8-4.6s.3-3.1.8-4.6l-8-6.2C.9 16.5 0 20.1 0 24s.9 7.5 2.6 10.8l7.9-6.2z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.7-6c-2.2 1.5-4.9 2.3-8.2 2.3-6.3 0-11.6-4.2-13.5-9.9l-8 6.2C6.5 42.6 14.6 48 24 48z"/></svg><span id="google-t">Continue with Google</span></button>
-    <div class="err" id="google-err" role="alert"></div>
-  </div>
-  <form id="gate-form" hidden>
-    <input type="password" id="pw" aria-label="Passphrase" autocomplete="current-password" placeholder="Passphrase" autofocus>
-    <label class="lbl"><input type="checkbox" id="remember" checked> Remember on this device</label>
+  <form id="gate-form">
+    <label>Work email<input type="email" id="em" autocomplete="username" required></label>
+    <label>Password<input type="password" id="pw" autocomplete="current-password" required></label>
+    <label class="keep"><input type="checkbox" id="remember" checked> Keep me signed in on this device</label>
+    <button class="btn" type="submit" id="go">Sign in</button>
     <div class="err" id="gate-err" role="alert"></div>
-    <button class="btn" type="submit">Open</button>
   </form>
 </div>
 <div id="app" hidden></div>
 <div class="tip" id="tip"></div>
 
-<script src="auth-config.js"></script>
 <script src="auth.js"></script>
 <script src="dashboard.js"></script>
 <script src="funds.js"></script>
 <script>
 "use strict";
-/* ================================================================ unlock */
-const KEY = "tmf-passphrase";
-const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
-async function decrypt(env, pw) {
-  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveKey"]);
-  const key = await crypto.subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt: b64(env.salt), iterations: env.iter },
-    base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
-  return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(env.iv) }, key, b64(env.ct))));
-}
-let pass = "";  // kept in memory only, so reload works
-async function load(pw) {
-  const r = await fetch("data.enc?t=" + Date.now());
-  if (!r.ok) { const p = await fetch("data.json?t=" + Date.now()); if (p.ok) return p.json(); throw new Error("No data published yet."); }
-  return decrypt(await r.json(), pw);
-}
-async function unlock(pw, remember) {
-  const err = document.getElementById("gate-err"); err.textContent = "Opening…";
-  try {
-    const data = await load(pw); pass = pw;
-    if (remember) localStorage.setItem(KEY, pw);
-    document.getElementById("gate").hidden = true; document.getElementById("skel").hidden = true; err.textContent = "";
-    App.start(data);
-  } catch (e) {
-    document.getElementById("skel").hidden = true; document.getElementById("gate").hidden = false;
-    if (e.name === "OperationError") { localStorage.removeItem(KEY); err.textContent = "Wrong passphrase."; }
-    else err.textContent = e instanceof TypeError ? "Could not load the data. Check your connection and try again." : e.message;
-  }
-}
-document.getElementById("gate-form").addEventListener("submit", e => { e.preventDefault(); unlock(pw.value, remember.checked); });
-const waiting = on => { document.getElementById("gate").hidden = on; document.getElementById("skel").hidden = !on; };
-if (Auth.on) {
-  localStorage.removeItem(KEY);  // left over from the passphrase page
-  const btn = document.getElementById("google"), label = document.getElementById("google-t"), say = t => { document.getElementById("google-err").textContent = t; };
-  document.getElementById("gate-google").hidden = false;
-  const busy = on => { btn.disabled = on; label.textContent = on ? "Opening…" : "Continue with Google"; };
-  const enter = async () => {
-    const key = await Auth.key(), data = await load(key);
-    pass = key; waiting(false); document.getElementById("gate").hidden = true; App.start(data);
-  };
-  const fail = e => { waiting(false); busy(false); say(e.name === "OperationError" ? "The access key is out of date. Tell whoever looks after this site." : Auth.say(e)); };
-  btn.onclick = async () => {
-    say(""); busy(true);
-    try { await Auth.ready(); if (!Auth.user) await Auth.signIn(); await enter(); } catch (e) { fail(e); }
-  };
-  busy(true);
-  Auth.ready().then(() => { if (!Auth.user) return busy(false); waiting(true); return enter(); }).catch(fail);
-} else {
-  document.getElementById("gate-form").hidden = false;
-  if (localStorage.getItem(KEY)) { waiting(true); unlock(localStorage.getItem(KEY), true); }
-}
+/* ================================================================ sign in */
+const Gate = {
+  el: id => document.getElementById(id),
+  view(which) { for (const id of ["gate", "skel", "app"]) this.el(id).hidden = id !== which; },
+  ask(msg = "") { this.view("gate"); this.el("gate-err").textContent = msg; this.el("go").disabled = false; this.el("go").textContent = "Sign in"; },
+  why: e => e.name === "NoAccess" ? e.message : e instanceof TypeError ? "Could not connect. Check your connection and try again." : e.message,
+  /* On this computer only: a build without data.enc opens data.json, which is never published. */
+  async local() {
+    if (!["localhost", "127.0.0.1"].includes(location.hostname) || (await fetch("data.enc", { method: "HEAD", cache: "no-store" })).ok) return null;
+    return Auth.get("data.json");
+  },
+  data() { return Auth.me ? Auth.data() : Auth.get("data.json"); },
+  async start() {
+    localStorage.removeItem("tmf-passphrase");  // from the earlier passphrase page
+    this.el("gate-form").onsubmit = async e => {
+      e.preventDefault(); this.el("gate-err").textContent = ""; this.el("go").disabled = true; this.el("go").textContent = "Signing in…";
+      try {
+        if (!await Auth.signIn(em.value, pw.value)) return this.ask("Unfortunately, you are not authorized. Check your email and password.");
+        const D = await Auth.data();
+        if (remember.checked) await Auth.remember();
+        pw.value = ""; this.view("app"); App.start(D);
+      } catch (e) { this.ask(this.why(e)); }
+    };
+    this.view("skel");
+    try {
+      let D = await this.local();
+      if (!D) { if (!await Auth.recall()) return this.ask(); D = await Auth.data(); }
+      this.view("app"); App.start(D);
+    } catch (e) { if (e.name === "NoAccess") await Auth.signOut(); this.ask(this.why(e)); }
+  },
+};
+addEventListener("DOMContentLoaded", () => Gate.start());
 
 /* ================================================================ format */
 const inr0 = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 });
@@ -184,13 +161,13 @@ const App = {
     document.getElementById("app").innerHTML = `
       <header class="top"><div class="bar"><a class="logo" href="#dashboard" aria-label="Blurgs.ai, go to Dashboard"><img src="assets/blurgs-logo.png" alt="Blurgs.ai" width="114" height="38"></a>
         <nav class="tabs" aria-label="Main">${tabs.map(([id, t]) => `<button data-tab="${id}">${t}</button>`).join("")}</nav>
-        <div class="upd"><span id="upd-when">${Dash.updated(D)}</span><button class="reload" id="reload" aria-label="Reload data" title="Reload data"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M20 11.5A8 8 0 1 0 18 17.3M20 5v6.5h-6.5"/></svg></button><span class="said" id="said" role="status"></span><button class="link" id="lock"${Auth.on ? ` title="Signed in as ${esc(Auth.user.email)}"` : ""}>${Auth.on ? "Sign out" : "Lock"}</button></div></div></header>
+        <div class="upd"><span id="upd-when">${Dash.updated(D)}</span><button class="reload" id="reload" aria-label="Reload data" title="Reload data"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M20 11.5A8 8 0 1 0 18 17.3M20 5v6.5h-6.5"/></svg></button><span class="said" id="said" role="status"></span>${Auth.menu()}</div></div></header>
       <main>${tabs.map(([id]) => `<div class="view" id="v-${id}"></div>`).join("")}</main>`;
     Dash.bindUpdated();
     document.getElementById("reload").onclick = () => this.reload();
     document.getElementById("app").hidden = false;
     document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => { location.hash = b.dataset.tab; });
-    document.getElementById("lock").onclick = async () => { if (Auth.on) await Auth.signOut(); localStorage.removeItem(KEY); location.hash = ""; location.reload(); };
+    Auth.bind();
   },
   // fetch the latest published data and redraw in place
   async reload() {
@@ -199,14 +176,15 @@ const App = {
     b.classList.add("busy"); said.textContent = "";
     let msg;
     try {
-      const [D] = await Promise.all([Auth.on ? Auth.key().then(k => load(pass = k)) : load(pass), new Promise(r => setTimeout(r, 600))]);  // long enough to see it turn
+      const [D] = await Promise.all([Gate.data(), new Promise(r => setTimeout(r, 600))]);  // long enough to see it turn
       msg = D.generated === this.D.generated ? "Already up to date" : "Updated";
       const y = scrollY;
       this.D = D; document.getElementById("upd-when").innerHTML = Dash.updated(D);
       this.show(this.state.tab); scrollTo(0, y);
     } catch (e) {
-      if (e.name === "NotAllowed") return location.reload();  // access was removed
-      msg = e.name === "OperationError" ? "The passphrase has changed. Lock and sign in again." : "Couldn’t reload. Try again."; }
+      if (e.name === "NoAccess") { await Auth.signOut(); return location.reload(); }  // access was removed, or the password changed
+      msg = "Couldn’t reload. Try again.";
+    }
     b.classList.remove("busy"); said.textContent = msg;
     clearTimeout(this.saidT); this.saidT = setTimeout(() => { said.textContent = ""; }, 4000);
   },

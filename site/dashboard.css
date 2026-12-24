@@ -22,7 +22,7 @@ body { font-family: Rubik, system-ui, sans-serif; }
 .upd .when { background: none; border: 0; padding: 6px 0; min-height: 32px; color: inherit; cursor: pointer; font-size: 12.5px; text-align: right; }
 .upd .when:hover { color: var(--navy); text-decoration: underline; }
 .upd .when.late { color: var(--warn); font-weight: 500; }
-.upd .reload { display: grid; place-items: center; width: 32px; height: 32px; margin-left: -6px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--ink-2); cursor: pointer; }
+.upd #who { margin-left: -8px; } .upd .reload { display: grid; place-items: center; width: 32px; height: 32px; margin-left: -6px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--ink-2); cursor: pointer; }
 .upd .reload:hover { background: var(--pale); color: var(--electric); }
 .upd .reload svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .upd .reload.busy svg { animation: turn .8s linear infinite; }
@@ -40,9 +40,17 @@ body:has(#gate:not([hidden])) { min-height: 100vh; min-height: 100dvh; backgroun
 #gate .btn { background: var(--electric); min-height: 44px; min-width: 96px; }
 #gate .lbl { color: var(--ink-2); }
 .gate-logo { display: block; }
-#gate .google { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; min-height: 48px; margin-top: 20px; border: 1px solid #C9CDDA; border-radius: 10px; background: #fff; color: var(--navy); font-size: 15px; font-weight: 500; cursor: pointer; transition: background .15s, border-color .15s; }
-#gate .google:hover { background: var(--pale); border-color: var(--electric); } #gate .google:disabled { opacity: .6; cursor: default; }
-#gate #google-err { margin-top: 14px; text-align: center; } #gate #google-err:empty { display: none; }
+#gate-form label, .pwd label { display: block; margin-top: 14px; font-size: 13px; color: var(--ink-2); }
+:is(#gate-form, .pwd) input:is([type=email], [type=password]) { display: block; width: 100%; min-height: 46px; margin-top: 5px; padding: 10px 12px; border: 1px solid #C9CDDA; border-radius: 10px; background: #fff; color: var(--navy); font: 400 16px Rubik, system-ui, sans-serif; }
+.pwd input[hidden] { display: none; }
+#gate-form .keep { display: flex; align-items: center; gap: 8px; } #gate-form .btn { width: 100%; min-height: 48px; margin-top: 18px; font-weight: 500; }
+#gate-form .err { margin-top: 14px; min-height: 0; text-align: center; } .err:empty { display: none; } .btn:disabled { opacity: .65; cursor: default; }
+.acct { width: auto; min-width: 210px; padding: 8px; } .acct .em { margin: 0 0 4px; padding: 6px 10px 10px; border-bottom: 1px solid var(--rule); color: var(--ink-2); font-size: 12.5px; }
+.acct button { display: block; width: 100%; min-height: 42px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--navy); text-align: left; cursor: pointer; } .acct button:hover { background: var(--pale); }
+.pwd { width: min(420px, calc(100vw - 32px)); padding: 26px; border: 0; border-radius: 18px; color: var(--navy); font-family: Rubik, system-ui, sans-serif; box-shadow: 0 24px 60px rgba(8,4,32,.4); } .pwd::backdrop { background: rgba(19,10,68,.55); }
+.pwd h2 { margin: 0; font-size: 18px; font-weight: 600; } .pwd .n { margin: 12px 0 0; font-size: 13px; color: var(--ink-2); } .pwd .err { margin-top: 12px; }
+.pwd textarea { width: 100%; margin-top: 12px; padding: 10px; border: 1px solid var(--rule); border-radius: 10px; font: 12px ui-monospace, Consolas, monospace; resize: none; word-break: break-all; }
+.pwd .row { display: flex; justify-content: flex-end; align-items: center; gap: 16px; margin-top: 18px; } .pwd .btn { background: var(--electric); min-height: 44px; } .pwd .link { min-height: 44px; font-size: 13px; }
 
 /* --------------------------------------------------------- dashboard */
 body.on-dash { background: var(--pale); }

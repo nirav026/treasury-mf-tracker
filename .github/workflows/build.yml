@@ -48,7 +48,6 @@ jobs:
         env:
           # Holdings live only in this secret. If it is empty, the pages show no investments.
           HOLDINGS_JSON: ${{ secrets.HOLDINGS_JSON }}
-          DASHBOARD_PASSPHRASE: ${{ secrets.DASHBOARD_PASSPHRASE }}
         run: python tracker/build.py
 
       - name: Save history

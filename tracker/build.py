@@ -7,7 +7,7 @@
 2. Analyse: the V1 analytics from the Analytics Roadmap (A1, A2, C1, C2a,
    B1, B2a, D2, D3, D4).
 3. Publish: everything about the portfolio goes into site/data.enc,
-   encrypted with the dashboard passphrase. Holdings never sit in the repo:
+   encrypted so that only the accounts in site/accounts.json can open it. Holdings never sit in the repo:
    they come from the HOLDINGS_JSON secret (or the sample file).
 
 Run locally:  python tracker/build.py --plain   (also writes site/data.json)
@@ -896,15 +896,16 @@ def run_v3(holdings, store, funds, alerts, asof, settings, sc):
     return {"aum": {k: aum[k] for k in ("periods", "category", "top") if k in aum}}
 
 
-def encrypt(payload: bytes, passphrase: str) -> dict:
-    from cryptography.hazmat.primitives import hashes
+def encrypt(payload: bytes, accounts: list) -> dict:
+    """Encrypted with a new random key, itself locked to each account's public key."""
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import padding
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-    from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
-    salt, iv, it = secrets.token_bytes(16), secrets.token_bytes(12), 310000
-    key = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=salt, iterations=it).derive(passphrase.encode())
-    ct = AESGCM(key).encrypt(iv, payload, None)
+    key, iv = AESGCM.generate_key(256), secrets.token_bytes(12)
+    oaep = padding.OAEP(padding.MGF1(hashes.SHA256()), hashes.SHA256(), None)
     b = lambda x: base64.b64encode(x).decode()  # noqa: E731
-    return {"v": 1, "kdf": "PBKDF2-SHA256", "iter": it, "salt": b(salt), "iv": b(iv), "ct": b(ct)}
+    lock = lambda a: serialization.load_der_public_key(base64.b64decode(a["pub"])).encrypt(key, oaep)  # noqa: E731
+    return {"v": 2, "iv": b(iv), "ct": b(AESGCM(key).encrypt(iv, payload, None)), "keys": {a["id"]: b(lock(a)) for a in accounts}}
 
 
 # ================================================================= main
@@ -975,11 +976,11 @@ def main():
     SITE.mkdir(exist_ok=True)
     if args.plain:
         (SITE / "data.json").write_text(json.dumps(payload, default=str, indent=1), encoding="utf-8")
-    pw = os.environ.get("DASHBOARD_PASSPHRASE", "")
-    if pw:
-        (SITE / "data.enc").write_text(json.dumps(encrypt(body, pw)), encoding="utf-8")
+    accounts = load_json(SITE / "accounts.json", [])
+    if accounts:
+        (SITE / "data.enc").write_text(json.dumps(encrypt(body, accounts)), encoding="utf-8")
     elif not args.plain:
-        sys.exit("DASHBOARD_PASSPHRASE is not set; refusing to publish unencrypted data.")
+        sys.exit("site/accounts.json has no accounts; refusing to publish unencrypted data.")
     (SITE / "status.json").write_text(json.dumps({"generated": payload["generated"], "asof": payload["asof"],
                                                   "warnings": len(S.WARNINGS)}), encoding="utf-8")
     print(f"Built for {asof}: {len(funds)} funds, {len(alerts)} alerts, {len(S.WARNINGS)} warnings")

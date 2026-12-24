@@ -1,34 +1,30 @@
 # Sign-in
 
-People sign in with their Google work account. The data stays encrypted as before. Its key sits in one Firestore document (`access/site`, field `key`) that only the listed emails can read, so a signed-in person who is not on the list gets nothing.
+People sign in with their work email and a password. No outside service is involved.
 
-While `site/auth-config.js` is `null`, the page asks for the passphrase instead.
+## How it works
 
-## Set up once (Firebase free plan)
+- Each person has a key pair. `site/accounts.json` holds the public half, and the private half locked with their email and password (PBKDF2-SHA256, 1,000,000 rounds, AES-256-GCM). It contains no emails or passwords.
+- Every build encrypts the data with a new random key and locks that key to each public key (RSA-OAEP, 3072 bits).
+- "Keep me signed in" stores a key in the browser that cannot be copied out of it. The password is never stored.
 
-Sign in to https://console.firebase.google.com with a company account, so the project belongs to the company.
+## Managing accounts
 
-1. **Create a project.** Google Analytics is not needed.
-2. **Authentication** > Get started > Sign-in method > **Google** > Enable > choose a support email > Save.
-3. **Authentication** > Settings > Authorized domains: add `nirav026.github.io`. Add `localhost` too if it is missing (for testing).
-4. **Firestore Database** > Create database > production mode. Location: Mumbai (`asia-south1`).
-5. **Firestore Database** > Rules: replace everything with the contents of `firestore.rules` (git-ignored; made from `firestore.rules.example`) > Publish.
-6. **Firestore Database** > Data > Start collection `access` > document ID `site` > field `key`, type string, value: the dashboard passphrase, with no space or line break at the end.
-7. **Project settings** > Your apps > Web app (`</>`) > register it. Copy `apiKey`, `authDomain`, `projectId` and `appId` into `site/auth-config.js`. These four are public by design.
+| To | Run |
+|---|---|
+| Add someone, or reset a forgotten password | `python tools/accounts.py add name@company.com` |
+| Remove someone | `python tools/accounts.py remove name@company.com` |
+| Apply a password change | `python tools/accounts.py apply CODE` |
+| See who has an account | `python tools/accounts.py list` |
 
-## Changing who has access
+Then commit `site/accounts.json` and push. It takes effect when the build finishes. Starting passwords are written to `.secrets/starting-passwords.txt`; send each one privately.
 
-Edit the email list in the Firestore rules and publish. It applies the next time a person opens or reloads the page.
+## Changing a password
 
-After removing someone, also change the passphrase: they could have kept the old key and a copy of the data file. Set the new one in the `DASHBOARD_PASSPHRASE` secret, run the build, and update the `key` field. Until both match, the page says the access key is out of date.
-
-## Try it locally
-
-`python tests/preview_login.py`, then http://localhost:8766. It uses a pretend Google window and follows the email list in `firestore.rules`.
+Account icon > Change password. The site has no server to save it on, so it produces a code to send to the person who runs the site. The code does not reveal the password. Before applying one, make sure it really came from that person. The old password works until then.
 
 ## Limits
 
-- Access is as safe as each person's Google account. Two-step verification is advised.
-- People stay signed in on a device until they choose **Sign out**.
-- The passphrase still opens the data file for anyone who has it, so keep it private.
-- `data.enc` and `status.json` (data date and update time) can still be downloaded by anyone. The first is encrypted; the second has no portfolio figures.
+- `accounts.json` and `data.enc` are public files, so passwords face unlimited guessing. Never use short, shared or predictable ones.
+- Someone removed can no longer open new data, but may have kept what they already saw. A password that was changed still opens data files published before the change.
+- `status.json` (data date and update time) is public. It has no portfolio figures.
