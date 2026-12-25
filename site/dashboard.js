@@ -81,7 +81,7 @@ const Dash = {
           : `<div class="nochart"><b>No active investments</b>The chart starts with your first investment.</div>`}</div>
       </section>
       <section class="block" aria-label="Fund performance"><div class="sh"><div class="h"><h2>Fund performance</h2>${st}</div>${held ? seg("funds") : ""}</div><div class="panel sec">${this.funds(d, H)}${held ? '<a class="all" href="#funds">Analyse funds one by one</a>' : ""}</div></section>
-      <section class="block" aria-label="Market overview"><div class="sh"><h2>Market overview</h2><small class="mut">Change since previous day</small></div>${this.market(d)}</section></div>`;
+      <section class="block mkt" aria-label="Market overview"><div class="sh"><h2>Market overview</h2><small class="mut">Change since previous day</small></div>${this.market(d)}</section></div>`;
     // Both selectors set the same period, so the sections never show figures for different dates.
     el.querySelectorAll(".seg").forEach(g => {
       const pick = p => {
@@ -94,6 +94,7 @@ const Dash = {
       g.querySelectorAll("button").forEach(b => b.onclick = () => pick(b.dataset.p));
       g.onkeydown = e => { const k = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!k) return; e.preventDefault(); pick(this.PERIODS[(this.PERIODS.indexOf(H) + k + 5) % 5]); };
     });
+    this.bindCards(el.querySelector(".mkt"), d);
     el.querySelectorAll("tr[data-code]").forEach(tr => tr.onclick = e => { if (e.ctrlKey || e.metaKey) return; e.preventDefault(); app.go(tr.dataset.code); });
     el.querySelectorAll(".flag").forEach(b => {
       const r = () => { const q = b.getBoundingClientRect(); showTip({ clientX: q.right - 8, clientY: q.bottom - 14 }, `<b>${esc(d.funds[+b.dataset.f].name)}</b>${d.funds[+b.dataset.f].flags.map(g => `<div>${esc(g.text)}</div>`).join("")}`); };
@@ -133,11 +134,13 @@ const Dash = {
         const old = [(r.changes["1D"] || {}).was, r.value].find(p => p && +((x.value / p - 1) * 100).toFixed(2) === c.chg);
         c = { ...c, was: old };
       }
+      if (r.month) r.month = [...r.month.filter(p => p[0] < x.date), [x.date, x.value]];
       Object.assign(r, { value: x.value, date: x.date, stale: (Date.now() - pd(x.date)) / 864e5 > 6, changes: { "1D": c && typeof c.chg === "number" ? c : null } });
     }
     if (got.length) d.live = { at: L.at, names: got };
     return got;
   },
+  level(r, v) { return r.kind === "rate" ? v.toFixed(2) + "%" : (r.kind === "inr" ? "₹" : "$") + v.toFixed(2); },
   /* One day's move: bps for rates; rupees or dollars, then %, for prices. */
   move(r, c) {
     const rate = r.kind === "rate", pct = +c.chg.toFixed(2);
@@ -146,12 +149,90 @@ const Dash = {
     return arrow + s + (rate ? Math.abs(n) + " bps" : `${r.kind === "inr" ? "₹" : "$"}${Math.abs(n).toFixed(2)} (${pct ? s : ""}${Math.abs(pct).toFixed(2)}%)`);
   },
   market(d) {  // always one day, whatever period is chosen above
-    return `<ul class="cards">${d.market.map(r => {
-      const c = r.changes["1D"], v = nz(r.value) ? "N/A" : r.kind === "rate" ? r.value.toFixed(2) + "%" : (r.kind === "inr" ? "₹" : "$") + r.value.toFixed(2);
+    return `<ul class="cards">${d.market.map((r, i) => {
+      const c = r.changes["1D"], v = nz(r.value) ? "N/A" : this.level(r, r.value), g = this.month(r);
       const t = c ? this.move(r, c) : "N/A";
       const tt = !c ? "No reading for the previous day" : c.from ? `Compared with ${fmtDate(c.from)}` : `Change from the previous day, as published by ${r.source}`;
-      return `<li class="card2"><span class="cn">${esc(r.name)}</span><span class="cv">${v}</span><span class="cc ${c ? "" : "mut"}" title="${esc(tt)}">${t}</span>
+      return `<li class="card2${g ? " has-g" : ""}"${g ? ` data-m="${i}"` : ""}>${g ? `<button class="hit" aria-expanded="false" aria-label="${esc(r.name)}: past month graph"></button><svg class="gi" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M1.5 12l4-4.5 3 2.5 6-6.5"/></svg>` : ""}<span class="cn">${esc(r.name)}</span><span class="cv">${v}</span><span class="cc ${c ? "" : "mut"}" title="${esc(tt)}">${t}</span>
         <span class="cd ${r.stale ? "stale" : ""}">${r.stale ? "⚠ last reading " : ""}${r.date ? fmtDate(r.date, false) + (d.live && d.live.names.includes(r.name) && r.kind !== "rate" ? ", " + this.hm(d.live.at) : "") + " · " : ""}${esc(r.source)}</span></li>`; }).join("")}</ul>`;
+  },
+
+  /* The past month's readings, from the last one on or before the same day a
+     month ago. Until enough G-Sec readings are saved, the first point is the
+     level a month ago worked out from the source's own one-month change. */
+  month(r) {
+    const all = r.month || [];
+    if (!all.length || nz(r.value)) return null;
+    const e = pd(r.date), t = new Date(e.getFullYear(), e.getMonth() - 1, 1);
+    t.setDate(Math.min(e.getDate(), new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate()));
+    const from = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
+    let k = 0; while (k + 1 < all.length && all[k + 1][0] <= from) k++;
+    let S = all.slice(k), est = false;
+    if (pd(S[0][0]) - t > 5 * 864e5 && !nz(r.month_ago)) { S = [[from, r.month_ago], ...S]; est = true; }
+    if (S.length < 2) return null;
+    const a = S[0][1], b = S.at(-1)[1], c = { chg: r.kind === "rate" ? (b - a) * 100 : (b / a - 1) * 100, was: a };
+    const n = r.kind === "rate" ? Math.round(c.chg) : +(b - a).toFixed(2);
+    return { S, est, c, tone: n > 0 ? "up" : n < 0 ? "dn" : "" };
+  },
+
+  /* Hover shows a card's graph; a click or tap keeps it open. */
+  bindCards(box, d) {
+    let li = null, pop = null, kept = false, timer = 0, step = null;
+    const later = (f, ms) => { clearTimeout(timer); timer = setTimeout(f, ms); };
+    const outside = e => { if (!box.isConnected) return removeEventListener("pointerdown", outside, true); if (!pop.contains(e.target) && !li.contains(e.target)) close(); };
+    const close = () => {
+      clearTimeout(timer); if (!pop) return;
+      pop.remove(); hideTip(); li.classList.remove("open"); li.querySelector(".hit").setAttribute("aria-expanded", "false");
+      li = pop = step = null; kept = false; removeEventListener("pointerdown", outside, true);
+    };
+    const open = c => {
+      clearTimeout(timer); if (li === c) return; close();
+      const r = d.market[+c.dataset.m]; li = c; c.classList.add("open"); c.querySelector(".hit").setAttribute("aria-expanded", "true");
+      pop = document.createElement("div"); pop.className = "mpop"; pop.setAttribute("role", "group"); pop.setAttribute("aria-label", `${r.name}, past month`);
+      pop.style.width = Math.min(340, box.clientWidth) + "px"; box.append(pop); step = this.monthChart(pop, r);
+      const B = box.getBoundingClientRect(), q = c.getBoundingClientRect(), h = pop.offsetHeight, w = pop.offsetWidth, head = document.querySelector(".top").getBoundingClientRect().bottom;
+      const up = q.top - h - 8 >= head || innerHeight - q.bottom < h + 8;  // above unless only the space below fits
+      pop.style.left = Math.max(0, Math.min(B.width - w, q.left - B.left + (q.width - w) / 2)) + "px";
+      pop.style.top = (up ? q.top - B.top - h - 8 : q.bottom - B.top + 8) + "px";
+      pop.onpointerenter = () => clearTimeout(timer); pop.onpointerleave = e => { if (e.pointerType === "mouse" && !kept) later(close, 180); };
+      addEventListener("pointerdown", outside, true);
+    };
+    box.querySelectorAll(".card2[data-m]").forEach(c => {
+      c.onpointerenter = e => { if (e.pointerType === "mouse" && !kept) later(() => open(c), pop ? 60 : 120); };
+      c.onpointerleave = e => { if (e.pointerType === "mouse" && !kept) later(close, 180); };
+      c.onclick = () => { if (li === c && kept) return close(); open(c); kept = true; };
+      const b = c.querySelector(".hit");
+      b.onkeydown = e => { const k = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (e.key === "Escape") close(); else if (k && li === c) { e.preventDefault(); step(k); } };
+      b.onblur = () => { if (li === c && kept && !pop.matches(":hover")) close(); };
+    });
+  },
+  monthChart(el, r) {
+    const { S, est, c, tone } = this.month(r), n = S.length, tm = p => pd(p[0]).getTime(), V = S.map(p => p[1]), day = p => fmtDate(p[0], false);
+    const col = tone === "up" ? "var(--gain)" : tone === "dn" ? "var(--loss)" : "var(--ink-2)", iLo = V.indexOf(Math.min(...V)), iHi = V.indexOf(Math.max(...V));
+    const end = (t, i) => `<span>${t} <b>${this.level(r, V[i])}</b> · ${day(S[i])}</span>`;
+    el.innerHTML = `<div class="mh"><span>Past month</span><b class="${tone}">${this.move(r, c)}</b></div><div class="mg"></div>
+      <div class="mf">${est ? `<span>Dotted: from TradingEconomics’ one-month change. Daily readings began ${day(S[1])}.</span>` : end("Low", iLo) + end("High", iHi)}</div><span class="vh" aria-live="polite"></span>`;
+    const g = el.querySelector(".mg"), W = g.clientWidth, Ht = 128, T = 10, B = 24, x0 = tm(S[0]), x1 = tm(S.at(-1));
+    let lo = V[iLo], hi = V[iHi]; const floor = r.kind === "rate" ? 0.05 : hi * 0.002;  // tiny moves are not blown up
+    if (hi - lo < floor) { const m = (hi + lo) / 2; lo = m - floor / 2; hi = m + floor / 2; }
+    const X = p => 6 + (tm(p) - x0) / (x1 - x0) * (W - 12), Y = v => Ht - B - 6 - (v - lo) / (hi - lo) * (Ht - T - B - 6);
+    const pts = S.map((p, i) => [X(p), Y(V[i])]), real = est ? pts.slice(1) : pts, f = p => p.map(v => v.toFixed(2)).join(" "), z = pts.at(-1);
+    const area = d2 => `<path d="${d2}V${Ht - B}H${(est ? pts : real)[0][0].toFixed(2)}Z" fill="url(#mfill)"/>`, line = this.smooth(real), dash = est ? `M${f(pts[0])}L${f(pts[1])}` : "";
+    g.innerHTML = `<svg width="${W}" height="${Ht}" aria-hidden="true"><defs><linearGradient id="mfill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".22"/><stop offset="1" stop-color="${col}" stop-opacity=".02"/></linearGradient></defs>
+      ${area(est ? dash + line.replace(/^M/, "L") : line)}<line x1="6" x2="${W - 6}" y1="${pts[0][1]}" y2="${pts[0][1]}" stroke="var(--ink-2)" stroke-opacity=".35" stroke-dasharray="3 4"/>
+      ${est ? `<path d="${dash}" fill="none" stroke="${col}" stroke-width="2" stroke-dasharray="1 5" stroke-linecap="round"/>` : ""}${real.length > 1 ? `<path d="${line}" fill="none" stroke="${col}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>` : ""}
+      <circle cx="${z[0]}" cy="${z[1]}" r="4" fill="${col}"/><text x="6" y="${Ht - 5}">${day(S[0])}</text><text x="${W - 6}" y="${Ht - 5}" text-anchor="end">${day(S.at(-1))}</text>
+      <line class="xh" y1="${T - 4}" y2="${Ht - B}" stroke="var(--ink-2)" stroke-opacity=".5" stroke-dasharray="2 3" visibility="hidden"/><circle class="hd" r="4.5" fill="${col}" stroke="#fff" stroke-width="2" visibility="hidden"/></svg>`;
+    const xh = g.querySelector(".xh"), hd = g.querySelector(".hd"), say = el.querySelector("[aria-live]"); let cur = n;
+    const show = (i, e) => {
+      cur = i; const [x, y] = pts[i], q = g.getBoundingClientRect(), t = `${est && !i ? "About " : ""}${fmtDate(S[i][0])}`;
+      xh.setAttribute("x1", x); xh.setAttribute("x2", x); hd.setAttribute("cx", x); hd.setAttribute("cy", y); [xh, hd].forEach(o => o.setAttribute("visibility", "visible"));
+      showTip(e || { clientX: q.left + x, clientY: q.top + y }, `<b>${this.level(r, V[i])}</b><div>${t}</div>`);
+      if (!e) say.textContent = `${t}: ${this.level(r, V[i])}`;
+    };
+    g.onpointermove = g.onpointerdown = e => { const x = e.clientX - g.getBoundingClientRect().left; let b = 0; pts.forEach((p, i) => { if (Math.abs(p[0] - x) < Math.abs(pts[b][0] - x)) b = i; }); show(b, e); };
+    g.onpointerleave = e => { if (e.pointerType === "mouse") { hideTip(); [xh, hd].forEach(o => o.setAttribute("visibility", "hidden")); } };
+    return k => show(Math.max(0, Math.min(n - 1, cur + k)));
   },
 
   /* A smooth line that passes through every point and never overshoots

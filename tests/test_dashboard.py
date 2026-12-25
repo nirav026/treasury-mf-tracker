@@ -209,6 +209,9 @@ class Market(unittest.TestCase):
         self.assertNotIn("was", r["treps"]["changes"]["1D"])
         self.assertIsNone(r["brent"]["changes"]["1D"])  # the reading before is too old
         self.assertIsNone(r["te_y3"]["value"])
+        self.assertEqual(r["treps"]["month"], [["2026-12-15", 6.08], ["2026-12-21", 5.94], ["2026-12-22", 6.02]])
+        self.assertEqual(r["te_y2"]["month_ago"], 6.849)  # 6.83 now, down 0.019 over the month
+        self.assertNotIn("month_ago", r["treps"])
         self.assertTrue(DB.market_rows(m, d + DAY * 9)[0]["stale"])
 
     def test_evening_oil_price_belongs_to_the_next_session(self):

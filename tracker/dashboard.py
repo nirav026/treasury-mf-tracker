@@ -570,6 +570,10 @@ def market_rows(m, today):
             continue
         ds = sorted(obs); e = ds[-1]
         row.update(value=obs[e], date=e.isoformat(), stale=(today - e).days > STALE_MARKET_DAYS)
+        row["month"] = [[x.isoformat(), obs[x]] for x in ds if (e - x).days <= 40]  # for the card's graph
+        ago = m.get(key + "_m", {}).get(e)
+        if ago is not None:  # the level a month ago, from the change the source publishes
+            row["month_ago"] = round(obs[e] - float(ago), 3)
         got = m.get(key + "_d", {}).get(e)
         if got is not None:  # change as published by the source
             row["changes"]["1D"] = {"chg": round(float(got) * 100, 1), "basis": "published"}
