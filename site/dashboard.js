@@ -140,17 +140,17 @@ const Dash = {
     if (got.length) d.live = { at: L.at, names: got };
     return got;
   },
-  level(r, v) { return r.kind === "rate" ? v.toFixed(2) + "%" : (r.kind === "inr" ? "₹" : "$") + v.toFixed(2); },
+  level(r, v) { return r.kind === "gap" ? (Math.round(v) < 0 ? "−" : "") + Math.abs(Math.round(v)) + " bps" : r.kind === "rate" ? v.toFixed(2) + "%" : (r.kind === "inr" ? "₹" : "$") + v.toFixed(2); },
   /* One day's move: bps for rates; rupees or dollars, then %, for prices. */
   move(r, c) {
-    const rate = r.kind === "rate", pct = +c.chg.toFixed(2);
+    const rate = r.kind === "rate" || r.kind === "gap", pct = +c.chg.toFixed(2);
     const n = rate ? +c.chg.toFixed(0) : +(r.value - (c.was || r.value / (1 + c.chg / 100))).toFixed(2), x = n || (rate ? 0 : pct);
     const s = x > 0 ? "+" : x < 0 ? "−" : "", arrow = x ? `<i aria-hidden="true">${x > 0 ? "▲" : "▼"}</i> ` : "";
     return arrow + s + (rate ? Math.abs(n) + " bps" : `${r.kind === "inr" ? "₹" : "$"}${Math.abs(n).toFixed(2)} (${pct ? s : ""}${Math.abs(pct).toFixed(2)}%)`);
   },
   market(d) {  // always one day, whatever period is chosen above
     return `<ul class="cards">${d.market.map((r, i) => {
-      const c = r.changes["1D"], v = nz(r.value) ? "N/A" : this.level(r, r.value), g = this.month(r);
+      const c = r.changes["1D"], v = nz(r.value) ? "N/A" : this.level(r, r.value), g = r.curve || this.month(r);
       const t = c ? this.move(r, c) : "N/A";
       const tt = !c ? "No reading for the previous day" : c.from ? `Compared with ${fmtDate(c.from)}` : `Change from the previous day, as published by ${r.source}`;
       return `<li class="card2${g ? " has-g" : ""}"${g ? ` data-m="${i}"` : ""}>${g ? `<button class="hit" aria-expanded="false" aria-label="${esc(r.name)}: past month graph"></button><svg class="gi" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M1.5 12l4-4.5 3 2.5 6-6.5"/></svg>` : ""}<span class="cn">${esc(r.name)}</span><span class="cv">${v}</span><span class="cc ${c ? "" : "mut"}" title="${esc(tt)}">${t}</span>
@@ -189,7 +189,7 @@ const Dash = {
       clearTimeout(timer); if (li === c) return; close();
       const r = d.market[+c.dataset.m]; li = c; c.classList.add("open"); c.querySelector(".hit").setAttribute("aria-expanded", "true");
       pop = document.createElement("div"); pop.className = "mpop"; pop.setAttribute("role", "group"); pop.setAttribute("aria-label", `${r.name}, past month`);
-      pop.style.width = Math.min(340, box.clientWidth) + "px"; box.append(pop); step = this.monthChart(pop, r);
+      pop.style.width = Math.min(340, box.clientWidth) + "px"; box.append(pop); step = r.curve ? this.curveChart(pop, r) : this.monthChart(pop, r);
       const B = box.getBoundingClientRect(), q = c.getBoundingClientRect(), h = pop.offsetHeight, w = pop.offsetWidth, head = document.querySelector(".top").getBoundingClientRect().bottom;
       const up = q.top - h - 8 >= head || innerHeight - q.bottom < h + 8;  // above unless only the space below fits
       pop.style.left = Math.max(0, Math.min(B.width - w, q.left - B.left + (q.width - w) / 2)) + "px";
@@ -209,30 +209,53 @@ const Dash = {
   monthChart(el, r) {
     const { S, est, c, tone } = this.month(r), n = S.length, tm = p => pd(p[0]).getTime(), V = S.map(p => p[1]), day = p => fmtDate(p[0], false);
     const col = tone === "up" ? "var(--gain)" : tone === "dn" ? "var(--loss)" : "var(--ink-2)", iLo = V.indexOf(Math.min(...V)), iHi = V.indexOf(Math.max(...V));
+    const R = r.repo && r.repo.length && r.repo[0][0] <= S[0][0] ? r.repo : null, repo = d => R.filter(p => p[0] <= d).at(-1)[1];  // the policy rate in force on a day
+    const versus = i => { const x = Math.round((V[i] - repo(S[i][0])) * 100); return x ? `${Math.abs(x)} bps ${x > 0 ? "above" : "below"}` : "at the same level"; };
     const end = (t, i) => `<span>${t} <b>${this.level(r, V[i])}</b> · ${day(S[i])}</span>`;
     el.innerHTML = `<div class="mh"><span>Past month</span><b class="${tone}">${this.move(r, c)}</b></div><div class="mg"></div>
-      <div class="mf">${est ? `<span>Dotted: from TradingEconomics’ one-month change. Daily readings began ${day(S[1])}.</span>` : end("Low", iLo) + end("High", iHi)}</div><span class="vh" aria-live="polite"></span>`;
+      <div class="mf">${est ? `<span>Dotted: from TradingEconomics’ one-month change. Daily readings began ${day(S[1])}.</span>` : end("Low", iLo) + end("High", iHi)}${R ? `<span class="full"><i class="k" style="background:var(--electric)"></i>RBI repo rate <b>${this.level(r, repo(S.at(-1)[0]))}</b> · TREPS ${versus(n - 1)}</span>` : ""}</div><span class="vh" aria-live="polite"></span>`;
     const g = el.querySelector(".mg"), W = g.clientWidth, Ht = 128, T = 10, B = 24, x0 = tm(S[0]), x1 = tm(S.at(-1));
-    let lo = V[iLo], hi = V[iHi]; const floor = r.kind === "rate" ? 0.05 : hi * 0.002;  // tiny moves are not blown up
+    const Q = R ? S.map(p => repo(p[0])) : []; let lo = Math.min(V[iLo], ...Q), hi = Math.max(V[iHi], ...Q); const floor = r.kind === "rate" ? 0.05 : hi * 0.002;  // tiny moves are not blown up
     if (hi - lo < floor) { const m = (hi + lo) / 2; lo = m - floor / 2; hi = m + floor / 2; }
     const X = p => 6 + (tm(p) - x0) / (x1 - x0) * (W - 12), Y = v => Ht - B - 6 - (v - lo) / (hi - lo) * (Ht - T - B - 6);
     const pts = S.map((p, i) => [X(p), Y(V[i])]), real = est ? pts.slice(1) : pts, f = p => p.map(v => v.toFixed(2)).join(" "), z = pts.at(-1);
     const area = d2 => `<path d="${d2}V${Ht - B}H${(est ? pts : real)[0][0].toFixed(2)}Z" fill="url(#mfill)"/>`, line = this.smooth(real), dash = est ? `M${f(pts[0])}L${f(pts[1])}` : "";
     g.innerHTML = `<svg width="${W}" height="${Ht}" aria-hidden="true"><defs><linearGradient id="mfill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".22"/><stop offset="1" stop-color="${col}" stop-opacity=".02"/></linearGradient></defs>
-      ${area(est ? dash + line.replace(/^M/, "L") : line)}<line x1="6" x2="${W - 6}" y1="${pts[0][1]}" y2="${pts[0][1]}" stroke="var(--ink-2)" stroke-opacity=".35" stroke-dasharray="3 4"/>
+      ${area(est ? dash + line.replace(/^M/, "L") : line)}${R ? `<path d="M6 ${Y(Q[0])}${R.filter(p => p[0] > S[0][0]).map(p => `H${X(p).toFixed(2)}V${Y(p[1]).toFixed(2)}`).join("")}H${W - 6}" fill="none" stroke="var(--electric)" stroke-width="1.8"/>`
+        : `<line x1="6" x2="${W - 6}" y1="${pts[0][1]}" y2="${pts[0][1]}" stroke="var(--ink-2)" stroke-opacity=".35" stroke-dasharray="3 4"/>`}
       ${est ? `<path d="${dash}" fill="none" stroke="${col}" stroke-width="2" stroke-dasharray="1 5" stroke-linecap="round"/>` : ""}${real.length > 1 ? `<path d="${line}" fill="none" stroke="${col}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>` : ""}
       <circle cx="${z[0]}" cy="${z[1]}" r="4" fill="${col}"/><text x="6" y="${Ht - 5}">${day(S[0])}</text><text x="${W - 6}" y="${Ht - 5}" text-anchor="end">${day(S.at(-1))}</text>
-      <line class="xh" y1="${T - 4}" y2="${Ht - B}" stroke="var(--ink-2)" stroke-opacity=".5" stroke-dasharray="2 3" visibility="hidden"/><circle class="hd" r="4.5" fill="${col}" stroke="#fff" stroke-width="2" visibility="hidden"/></svg>`;
-    const xh = g.querySelector(".xh"), hd = g.querySelector(".hd"), say = el.querySelector("[aria-live]"); let cur = n;
+      ${this.CROSS(T, Ht - B, col)}</svg>`;
+    return this.reader(el, g, pts, n, i => { const t = `${est && !i ? "About " : ""}${fmtDate(S[i][0])}`;
+      return R ? [t, `TREPS ${this.level(r, V[i])}`, `Repo rate ${this.level(r, Q[i])}`, versus(i)[0].toUpperCase() + versus(i).slice(1)] : [this.level(r, V[i]), t]; });
+  },
+  /* The 2, 3, 5 and 10-year yields now and a month ago. */
+  curveChart(el, r) {
+    const C = r.curve, pc = v => v.toFixed(2) + "%", key = (c, t) => `<span><i class="k" style="background:${c}"></i>${t}</span>`, now = "var(--electric)", old = "#8F8BB0";
+    const gap = k => this.level(r, (C.at(-1)[k] - C[0][k]) * 100);
+    el.innerHTML = `<div class="mh"><span>Yield curve</span><span class="ks">${key(now, fmtDate(r.date, false))}${key(old, "A month ago")}</span></div><div class="mg"></div>
+      <div class="mf"><span>10Y–2Y gap <b>${gap(1)}</b></span><span>A month ago <b>${gap(2)}</b></span></div><span class="vh" aria-live="polite"></span>`;
+    const g = el.querySelector(".mg"), W = g.clientWidth, Ht = 150, T = 20, B = 24, all = C.flatMap(p => [p[1], p[2]]), lo = Math.min(...all), hi = Math.max(...all, lo + 0.05);
+    const X = y => 18 + (y - C[0][0]) / (C.at(-1)[0] - C[0][0]) * (W - 36), Y = v => Ht - B - 18 - (v - lo) / (hi - lo) * (Ht - T - B - 18), P = k => C.map(p => [X(p[0]), Y(p[k])]);
+    const a = P(1), b = P(2), dots = (p, c) => p.map(q => `<circle cx="${q[0]}" cy="${q[1]}" r="3.5" fill="${c}"/>`).join("");
+    g.innerHTML = `<svg width="${W}" height="${Ht}" aria-hidden="true"><path d="${this.smooth(b)}" fill="none" stroke="${old}" stroke-width="1.8" stroke-dasharray="4 4"/>${dots(b, old)}<path d="${this.smooth(a)}" fill="none" stroke="${now}" stroke-width="2.4"/>${dots(a, now)}
+      ${C.map((p, i) => `<text class="nv" x="${a[i][0] - (i === 1 && p[1] >= p[2] ? 9 : 0)}" y="${a[i][1] + (p[1] >= p[2] ? -9 : 17)}" text-anchor="middle">${p[1].toFixed(2)}</text><text x="${a[i][0]}" y="${Ht - 5}" text-anchor="middle">${p[0]}Y</text>`).join("")}${this.CROSS(T - 8, Ht - B, now)}</svg>`;
+    return this.reader(el, g, a, C.length, i => [`${C[i][0]}-year G-Sec`, `Now ${pc(C[i][1])}`, `A month ago ${pc(C[i][2])}`, this.move({ kind: "rate" }, { chg: (C[i][1] - C[i][2]) * 100 }).replace(/<[^>]+>/g, "").replace(/^[▲▼] /, "") + " over the month"]);
+  },
+  CROSS: (y1, y2, col) => `<line class="xh" y1="${y1}" y2="${y2}" stroke="var(--ink-2)" stroke-opacity=".5" stroke-dasharray="2 3" visibility="hidden"/><circle class="hd" r="4.5" fill="${col}" stroke="#fff" stroke-width="2" visibility="hidden"/>`,
+  /* Reads the nearest point under the pointer, or one step at a time for the
+     arrow keys. lines(i) gives what to say about point i, most important first. */
+  reader(el, g, pts, start, lines) {
+    const xh = g.querySelector(".xh"), hd = g.querySelector(".hd"), say = el.querySelector("[aria-live]"); let cur = start;
     const show = (i, e) => {
-      cur = i; const [x, y] = pts[i], q = g.getBoundingClientRect(), t = `${est && !i ? "About " : ""}${fmtDate(S[i][0])}`;
+      cur = i; const [x, y] = pts[i], q = g.getBoundingClientRect(), [a, ...rest] = lines(i);
       xh.setAttribute("x1", x); xh.setAttribute("x2", x); hd.setAttribute("cx", x); hd.setAttribute("cy", y); [xh, hd].forEach(o => o.setAttribute("visibility", "visible"));
-      showTip(e || { clientX: q.left + x, clientY: q.top + y }, `<b>${this.level(r, V[i])}</b><div>${t}</div>`);
-      if (!e) say.textContent = `${t}: ${this.level(r, V[i])}`;
+      showTip(e || { clientX: q.left + x, clientY: q.top + y }, `<b>${a}</b>${rest.map(t => `<div>${t}</div>`).join("")}`);
+      if (!e) say.textContent = [a, ...rest].join(", ");
     };
     g.onpointermove = g.onpointerdown = e => { const x = e.clientX - g.getBoundingClientRect().left; let b = 0; pts.forEach((p, i) => { if (Math.abs(p[0] - x) < Math.abs(pts[b][0] - x)) b = i; }); show(b, e); };
     g.onpointerleave = e => { if (e.pointerType === "mouse") { hideTip(); [xh, hd].forEach(o => o.setAttribute("visibility", "hidden")); } };
-    return k => show(Math.max(0, Math.min(n - 1, cur + k)));
+    return k => show(Math.max(0, Math.min(pts.length - 1, cur + k)));
   },
 
   /* A smooth line that passes through every point and never overshoots

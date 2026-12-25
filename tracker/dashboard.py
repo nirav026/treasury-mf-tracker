@@ -574,6 +574,8 @@ def market_rows(m, today):
         ago = m.get(key + "_m", {}).get(e)
         if ago is not None:  # the level a month ago, from the change the source publishes
             row["month_ago"] = round(obs[e] - float(ago), 3)
+        if key == "treps" and m.get("repo"):
+            row["repo"] = steps(m["repo"], dt.date.fromisoformat(row["month"][0][0]), e)
         got = m.get(key + "_d", {}).get(e)
         if got is not None:  # change as published by the source
             row["changes"]["1D"] = {"chg": round(float(got) * 100, 1), "basis": "published"}
@@ -583,7 +585,38 @@ def market_rows(m, today):
             row["changes"]["1D"] = {"chg": round(c, 1 if kind == "rate" else 2), "from": s.isoformat(), "basis": "readings"}
             if kind != "rate":
                 row["changes"]["1D"]["was"] = obs[s]  # the page shows the move in rupees or dollars too
+    out.insert(1 + [r["key"] for r in out].index("te_y10"), curve_row(m, {r["key"]: r for r in out}))
     return out
+
+
+def steps(series, start, end):
+    """[[date, rate], ...]: the rate in force on `start`, then each change up to `end`."""
+    out = []
+    for d in sorted(x for x in series if x <= end):
+        v = float(series[d])
+        if d <= start:
+            out = [[start.isoformat(), v]]
+        elif not out or v != out[-1][1]:
+            out.append([d.isoformat(), v])
+    return out
+
+
+def curve_row(m, rows):
+    """How much more a 10-year G-Sec yields than a 2-year one, in bps, with
+    the four yields now and a month ago for its graph."""
+    row = {"key": "curve", "name": "10Y–2Y G-Sec gap", "kind": "gap", "source": "TradingEconomics", "value": None, "date": None, "changes": {"1D": None}}
+    a, b = rows["te_y2"], rows["te_y10"]
+    if a["value"] is None or b["value"] is None or a["date"] != b["date"]:
+        return row
+    e = dt.date.fromisoformat(b["date"])
+    row.update(value=round((b["value"] - a["value"]) * 100, 1), date=b["date"], stale=b["stale"])
+    da, db = m.get("te_y2_d", {}).get(e), m.get("te_y10_d", {}).get(e)
+    if da is not None and db is not None:
+        row["changes"]["1D"] = {"chg": round((float(db) - float(da)) * 100, 1), "basis": "published"}
+    pts = [[y, r["value"], r["month_ago"]] for y, r in ((n, rows[f"te_y{n}"]) for n in (2, 3, 5, 10)) if r["date"] == b["date"] and "month_ago" in r]
+    if len(pts) == 4:
+        row["curve"] = pts
+    return row
 
 
 # ============================================================== build

@@ -127,7 +127,7 @@ class Calculations(unittest.TestCase):
     def test_empty_portfolio(self):
         d, _ = run(self.st, [])
         self.assertEqual((d["value"], d["funds"], d["periods"], d["status"]["state"]), (0, [], {}, "none"))
-        self.assertEqual(len(d["market"]), 7)
+        self.assertEqual(len(d["market"]), 8)
 
     def test_fytd_starts_31_march_and_one_day_uses_previous_valuation(self):
         d, _ = run(self.st, [self.fund(1, ("2026-03-02", "buy", 100))])
@@ -213,6 +213,28 @@ class Market(unittest.TestCase):
         self.assertEqual(r["te_y2"]["month_ago"], 6.849)  # 6.83 now, down 0.019 over the month
         self.assertNotIn("month_ago", r["treps"])
         self.assertTrue(DB.market_rows(m, d + DAY * 9)[0]["stale"])
+
+    def test_repo_rate_steps(self):
+        d = dt.date(2026, 12, 4)
+        s = {d - DAY * 30: 5.5, d: "6.0", d + DAY: 6.0, d + DAY * 9: 6.25}
+        self.assertEqual(DB.steps(s, d - DAY * 5, d + DAY * 3), [["2026-11-29", 5.5], ["2026-12-04", 6.0]])
+        self.assertEqual(DB.steps(s, d, d), [["2026-12-04", 6.0]])
+        self.assertEqual(DB.steps({d: 6.0}, d - DAY, d), [["2026-12-04", 6.0]])  # nothing is assumed before the first reading
+
+    def test_yield_curve(self):
+        d = dt.date(2026, 12, 24)
+        m = {}
+        for n, v, day, mon in ((2, 6.82, -0.079, -0.063), (3, 6.96, -0.005, 0.076), (5, 7.14, 0.003, 0.073), (10, 7.25, -0.002, 0.075)):
+            m.update({f"te_y{n}": {d: v}, f"te_y{n}_d": {d: day}, f"te_y{n}_m": {d: mon}})
+        rows = DB.market_rows(m, d)
+        self.assertEqual([r["key"] for r in rows][4:6], ["te_y10", "curve"])
+        r = rows[5]
+        self.assertEqual((r["value"], r["changes"]["1D"]["chg"]), (43.0, 7.7))
+        self.assertEqual(r["curve"], [[2, 6.82, 6.883], [3, 6.96, 6.884], [5, 7.14, 7.067], [10, 7.25, 7.175]])
+        m["te_y3"] = {}
+        self.assertNotIn("curve", DB.market_rows(m, d)[5])
+        m["te_y2"] = {d - DAY: 6.8}  # different days are not compared
+        self.assertIsNone(DB.market_rows(m, d)[5]["value"])
 
     def test_evening_oil_price_belongs_to_the_next_session(self):
         at = lambda day, h: dt.datetime(2026, 12, day, h, 5)  # noqa: E731
