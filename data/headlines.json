@@ -42,6 +42,16 @@
   "query": "RBI repo rate"
  },
  {
+  "time": "2026-12-25T00:57+05:30",
+  "title": "India’s retail inflation rises to 4.45% in July, food inflation at 5.52%",
+  "source": "DD News",
+  "link": "https://news.google.com/rss/articles/CBMimgFBVV95cUxOSkhxd2NEYmZGcUpnYTY0ck9STV8tbnMwcEZ0Zi1qNHFMVm1IQXNudjBQZ2ZFMGNPXzg5N1lOdTI4XzRCZXdUaTdKb3M2Ql8zdkJKNVZoR2lQUkNTVDJPVXl6OU1RWXNBaml5bmhBbWltRUtiZ1hlWjBBSkxRSEZiRXVZTkJwVlBFLTNVVHNGcW9ob1FrYkp2S1Jn?oc=5",
+  "tags": [
+   "Inflation"
+  ],
+  "query": "India CPI inflation"
+ },
+ {
   "time": "2026-12-25T00:10+05:30",
   "title": "1005CIFL291 Bond Yield and Price — BSE:1005CIFL291",
   "source": "TradingView",
