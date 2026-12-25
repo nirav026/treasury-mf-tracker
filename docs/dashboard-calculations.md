@@ -74,3 +74,11 @@ Brent prices after 18:00 New York time belong to the next trading day.
 - NAV history is kept for 800 days. Gains since the first investment stay correct beyond that, but the chart starts later.
 - The latest USD/INR, Brent and G-sec values can be intraday; the next run replaces them.
 - IDCW (dividend) payouts and bonus units are not supported; use growth plans.
+
+## Fixed deposit line
+
+`"fd_rate"` in the holdings file (% a year) adds a fixed deposit line to the main
+graph. It puts the same money on the same dates in a deposit: the portfolio's value
+when the period starts, plus each later purchase, less each redemption. Interest is
+compounded quarterly and shown before tax. It ignores the lower rates banks pay on
+short deposits and the penalty for breaking one early. Remove `"fd_rate"` to hide it.

@@ -124,6 +124,21 @@ class Calculations(unittest.TestCase):
         zeros = [p for p in d["series"] if p[1] == 0]
         self.assertEqual(len(zeros), 1)
 
+    def test_fixed_deposit_comparison(self):
+        f = self.fund(1, ("2026-06-01", "buy", 1000), ("2026-09-01", "buy", 500), ("2026-11-02", "sell", 300))
+        d, _ = run(self.st, [f], fd_rate=6.6)
+        for p in d["periods"].values():
+            self.assertEqual(len(p["fd"]), len([r for r in d["series"] if p["from"] <= r[0] <= p["to"]]))
+            self.assertEqual(p["fd"][0], 0)
+        self.assertNotIn("fd", run(self.st, [f])[0]["periods"]["ALL"])
+        a = dt.date(2026, 1, 1)
+        self.assertEqual(DB.fd_gains(6.6, a, 1e6, {}, [a, a + DAY * 365]), [0, round(1e6 * (1.0165 ** 4 - 1))])
+        # money added counts from its own day; money taken out stops earning
+        q = a + DAY * 100
+        both = DB.fd_gains(6.6, a, 1e6, {q: -1e6}, [q, a + DAY * 365])
+        self.assertLess(abs(both[1] - DB.fd_gains(6.6, a, 1e6, {}, [a + DAY * 365])[0] + DB.fd_gains(6.6, q, 1e6, {}, [a + DAY * 365])[0]), 2)
+        self.assertEqual(DB.fd_gains(6.6, a, 0, {q: 1e6}, [q - DAY, q]), [0, 0])
+
     def test_empty_portfolio(self):
         d, _ = run(self.st, [])
         self.assertEqual((d["value"], d["funds"], d["periods"], d["status"]["state"]), (0, [], {}, "none"))

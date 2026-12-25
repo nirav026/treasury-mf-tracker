@@ -346,6 +346,14 @@ def portfolio_series(pf):
     return out
 
 
+def fd_gains(rate, s, v0, flows, days):
+    """What the same money would have earned in a fixed deposit at `rate` % a
+    year, compounded quarterly: v0 from date s, and every purchase or redemption
+    after s on its own date. One figure per day in `days`, before tax."""
+    grow = lambda a, b: (1 + rate / 400) ** (4 * (b - a).days / 365) - 1  # noqa: E731
+    return [round(v0 * grow(s, t) + sum(f * grow(d, t) for d, f in flows.items() if s < d <= t)) for t in days]
+
+
 # ======================================================= explanation
 def money(v):
     a = abs(v)
@@ -650,6 +658,7 @@ def build(store, ledgers, holdings_all, m, alerts, peers_of, today, source_ok=No
         for d, f in l.flows(dt.date.min, e).items():
             flows[d] = flows.get(d, 0.0) + f
     out["flows"] = [[d.isoformat(), round(f)] for d, f in sorted(flows.items()) if abs(f) >= 1]
+    rate = out["fd_rate"] = holdings_all.get("fd_rate")  # % a year, set in the holdings file
     out["funds"] = [{"code": c, "name": pf.led[c].label, "value": pf.value(e, [c]), "capital": st[c]["cost"], "periods": {},
                      "flags": flags.get(pf.led[c].label, [])} for c in active]
     for p in PERIODS:
@@ -675,4 +684,7 @@ def build(store, ledgers, holdings_all, m, alerts, peers_of, today, source_ok=No
         out["periods"][p] = {"gain": tot["gain"], "ret": tot["ret"], "from": (tot["from"] or s).isoformat(), "to": e.isoformat(),
                              "net_flow": tot["net_flow"], "start_value": tot["start_value"], "closed_gain": closed,
                              "explain": explain(p, tot["gain"], a) if a else None}
+        if rate:  # one figure for each day the page draws
+            x = out["periods"][p]
+            x["fd"] = fd_gains(rate, s, tot["start_value"], flows, [dt.date.fromisoformat(r[0]) for r in out["series"] if x["from"] <= r[0] <= x["to"]])
     return out

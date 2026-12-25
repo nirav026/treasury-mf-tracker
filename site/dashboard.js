@@ -76,7 +76,7 @@ const Dash = {
         </div>
         ${seg("top")}</div>
         <div class="chartp">${past ? `
-          <div class="ct">Gain or loss, ${this.NAMES[H].toLowerCase()}</div>
+          <div class="cl"><span>Gain or loss, ${this.NAMES[H].toLowerCase()}</span>${P && P.fd && P.fd.length ? `<span class="ks"><span><i class="k" style="background:var(${Math.round(P.gain) < 0 ? "--hi-loss" : "--hi-gain"})"></i>Our funds <b>${this.signed(P.gain)}</b></span><span title="The same money, on the same dates, in a fixed deposit at ${d.fd_rate}% a year, compounded quarterly. Before tax."><i class="k" style="background:var(--yellow)"></i>FD at ${d.fd_rate}% <b>${this.signed(P.fd.at(-1))}</b></span></span>` : ""}</div>
           <div class="plot" id="d-plot"></div>${P && P.explain ? `<p class="expl">${esc(P.explain)}</p>` : ""}`
           : `<div class="nochart"><b>No active investments</b>The chart starts with your first investment.</div>`}</div>
       </section>
@@ -281,7 +281,8 @@ const Dash = {
     const base = S.at(-1)[3] - P.gain, G = S.map(p => p[3] - base), end = Math.round(P.gain), col = end > 0 ? "var(--hi-gain)" : end < 0 ? "var(--hi-loss)" : "#B9B6FF";
     const W = Math.max(260, el.clientWidth), small = W < 520, Ht = small ? 230 : 320, two = S.length <= 2, L = small ? 58 : 74, R = 14, T = 22, B = 28;
     const tm = p => pd(p[0]).getTime(), x0 = tm(S[0]), x1 = tm(S.at(-1));
-    let lo = Math.min(0, ...G), hi = Math.max(0, ...G);
+    const fd = P.fd && P.fd.length >= S.length ? P.fd.slice(-S.length) : null, fdName = `FD at ${d.fd_rate}%`;  // same days as S
+    let lo = Math.min(0, ...G, ...(fd || [])), hi = Math.max(0, ...G, ...(fd || []));
     const floor = Math.max(1, S.at(-1)[1] * 0.00002);  // a flat day stays flat instead of being blown up
     if (hi - lo < floor) { const m = (hi + lo) / 2; lo = m - floor / 2; hi = m + floor / 2; }
     const pad = (hi - lo) * 0.1; hi += pad; if (lo < 0) lo -= pad;
@@ -294,18 +295,18 @@ const Dash = {
     for (let i = 0; i <= nx; i++) { const t = nx ? x0 + (x1 - x0) * i / nx : x0, q = new Date(t);
       s += `<text x="${X(t)}" y="${Ht - 6}" text-anchor="${two ? "middle" : i === 0 ? "start" : i === nx ? "end" : "middle"}">${long ? MON[q.getMonth()] + " " + q.getFullYear() : q.getDate() + " " + MON[q.getMonth()]}</text>`; }
     const at = d2 => S.find(p => p[0] >= d2), fl = d.flows.filter(f => f[0] >= S[0][0] && f[0] <= S.at(-1)[0]);
-    s += `<g class="draw">${S.length > 1 ? `<path d="${line}L${X(x1)} ${y0}L${X(x0)} ${y0}Z" fill="url(#gfill)"/>` : ""}<path d="${line}" fill="none" stroke="${col}" stroke-width="${small ? 2.4 : 3}" stroke-linejoin="round" stroke-linecap="round"/>
+    s += `<g class="draw">${S.length > 1 ? `<path d="${line}L${X(x1)} ${y0}L${X(x0)} ${y0}Z" fill="url(#gfill)"/>` : ""}${fd && S.length > 1 ? `<path d="${S.map((p, i) => `${i ? "L" : "M"}${X(tm(p)).toFixed(2)} ${Y(fd[i]).toFixed(2)}`).join("")}" fill="none" stroke="var(--yellow)" stroke-width="${small ? 1.8 : 2}" stroke-linejoin="round" stroke-linecap="round"/>` : ""}<path d="${line}" fill="none" stroke="${col}" stroke-width="${small ? 2.4 : 3}" stroke-linejoin="round" stroke-linecap="round"/>
       <circle cx="${X(x1)}" cy="${Y(G.at(-1))}" r="9" fill="${col}" opacity=".25"/><circle cx="${X(x1)}" cy="${Y(G.at(-1))}" r="4.5" fill="${col}"/></g>
       <line class="xh" y1="${T}" y2="${Ht - B}" stroke="#fff" stroke-opacity=".5" stroke-dasharray="2 3" visibility="hidden"/><circle class="hd" r="5.5" fill="${col}" stroke="#fff" stroke-width="2" visibility="hidden"/></svg><span class="vh" aria-live="polite"></span>`;
     el.innerHTML = s;
     el.tabIndex = 0; el.setAttribute("role", "group");
-    el.setAttribute("aria-label", `Gain or loss chart, ${this.NAMES[H].toLowerCase()}: ends at ${this.signed(P.gain)} on ${fmtDate(S.at(-1)[0])}. Use the left and right arrow keys to read each day.`);
+    el.setAttribute("aria-label", `Gain or loss chart, ${this.NAMES[H].toLowerCase()}: ends at ${this.signed(P.gain)} on ${fmtDate(S.at(-1)[0])}${fd ? `, against ${this.signed(fd.at(-1))} from an ${fdName}` : ""}. Use the left and right arrow keys to read each day.`);
     const xh = el.querySelector(".xh"), hd = el.querySelector(".hd"), say = el.querySelector("[aria-live]"); let cur = S.length - 1;
     const show = (i, e) => { cur = i; const p = S[i], x = X(tm(p)), r = el.getBoundingClientRect(), f = fl.filter(q => at(q[0]) === p);
       xh.setAttribute("x1", x); xh.setAttribute("x2", x); hd.setAttribute("cx", x); hd.setAttribute("cy", Y(G[i])); [xh, hd].forEach(n => n.setAttribute("visibility", "visible"));
       const row = (a, b) => `<div class="tr"><span>${a}</span><b>${b}</b></div>`;
-      showTip(e || { clientX: r.left + x, clientY: r.top + Y(G[i]) }, `<b>${fmtDate(p[0])}</b>${row("Gain or loss", this.signed(G[i]))}${row("Portfolio value", this.full(p[1]))}${row("Capital invested", this.full(p[2]))}${f.map(q => row(q[1] > 0 ? "Invested" : "Redeemed", rsS(Math.abs(q[1])))).join("")}`);
-      if (!e) say.textContent = `${fmtDate(p[0])}: gain or loss ${this.signed(G[i])}, value ${this.full(p[1])}, invested ${this.full(p[2])}`; };
+      showTip(e || { clientX: r.left + x, clientY: r.top + Y(G[i]) }, `<b>${fmtDate(p[0])}</b>${row("Gain or loss", this.signed(G[i]))}${fd ? row(fdName, this.signed(fd[i])) : ""}${row("Portfolio value", this.full(p[1]))}${row("Capital invested", this.full(p[2]))}${f.map(q => row(q[1] > 0 ? "Invested" : "Redeemed", rsS(Math.abs(q[1])))).join("")}`);
+      if (!e) say.textContent = `${fmtDate(p[0])}: gain or loss ${this.signed(G[i])}, ${fd ? `${fdName} ${this.signed(fd[i])}, ` : ""}value ${this.full(p[1])}, invested ${this.full(p[2])}`; };
     const hide = () => { hideTip(); [xh, hd].forEach(n => n.setAttribute("visibility", "hidden")); };
     const near = e => { const x = e.clientX - el.getBoundingClientRect().left; let b = 0; S.forEach((p, i) => { if (Math.abs(X(tm(p)) - x) < Math.abs(X(tm(S[b])) - x)) b = i; }); return b; };
     el.onpointermove = el.onpointerdown = e => show(near(e), e); el.onpointerleave = e => { if (e.pointerType === "mouse") hide(); }; el.onblur = hide;
