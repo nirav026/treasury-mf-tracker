@@ -60,6 +60,10 @@ jobs:
           git diff --cached --quiet || git commit -m "Data update $(date -u +%Y-%m-%dT%H:%MZ)"
           git pull --rebase --quiet && git push --quiet || echo "push skipped"
 
+      # After the commit above: this changes site/index.html in place.
+      - name: Mark the page's version
+        run: python tracker/stamp.py
+
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

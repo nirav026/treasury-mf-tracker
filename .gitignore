@@ -2,6 +2,7 @@
 site/data.json
 site/data.enc
 site/status.json
+site/version.json
 # local only
 .secrets/
 holdings.json

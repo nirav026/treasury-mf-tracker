@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
+<meta name="version" content="dev">
 <meta name="theme-color" content="#ffffff">
 <title>Blurgs AI Treasury</title>
 <style>
@@ -67,6 +68,20 @@ details { margin-top: 8px; } details summary { cursor: pointer; color: var(--tex
 <script src="funds.js"></script>
 <script>
 "use strict";
+/* Opens the newest published page if the browser kept an older copy (tracker/stamp.py). */
+const Fresh = {
+  mine: document.querySelector('meta[name="version"]').content,
+  async check() {
+    if (this.mine === "dev") return false;
+    try {
+      const r = await fetch("version.json?t=" + Date.now(), { cache: "no-store", signal: AbortSignal.timeout(3000) }), { v } = await r.json(), q = "?v=" + v;
+      if (v === this.mine) { if (location.search) history.replaceState(null, "", location.pathname + location.hash); return false; }
+      if (!/^[0-9a-f]{12}$/.test(v) || location.search === q) return false;  // already tried: do not loop
+      location.replace(location.pathname + q + location.hash);
+      return true;
+    } catch { return false; }  // offline or slow: carry on with this copy
+  },
+};
 /* ================================================================ sign in */
 const Gate = {
   el: id => document.getElementById(id),
@@ -91,6 +106,7 @@ const Gate = {
       } catch (e) { this.ask(this.why(e)); }
     };
     this.view("skel");
+    if (await Fresh.check()) return;
     try {
       let D = await this.local();
       if (!D) { if (!await Auth.recall()) return this.ask(); D = await Auth.data(); }
@@ -174,6 +190,7 @@ const App = {
     const b = document.getElementById("reload"), said = document.getElementById("said");
     if (b.classList.contains("busy")) return;
     b.classList.add("busy"); said.textContent = "";
+    if (await Fresh.check()) return;
     let msg;
     try {
       const [D, L] = await Promise.all([Gate.data(), this.D.helper ? Dash.live(this.D.helper).catch(() => null) : null, new Promise(r => setTimeout(r, 600))]);  // long enough to see it turn
