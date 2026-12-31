@@ -62,6 +62,27 @@
   "query": "India bond yields"
  },
  {
+  "time": "2026-12-31T11:12+05:30",
+  "title": "India to gain from shift in global investments away from US AI stocks in 2027: SBI Funds",
+  "source": "The Tribune",
+  "link": "https://news.google.com/rss/articles/CBMiywFBVV95cUxQR3pFX2lJd3VDZkFkWVRMQVhKdFRPRVk5TWtMcTF1MWJVeUpJTUpuQVlUZFV1U2pBbjJ5by1IdWxlYWVKTG1HR2RDSGlYN3FnR2JFSUJpQ0dPWFpGLTVnSkd4eU1KNWlLRVMzNXhEWGJhR0JydWlsYzIxWk5QbUgwcEdpLUJWMkk1dzdwc0d5ejRmMGZHT1lTWHlhVnMzS3o2amJNRVZWOHZEa2doamRqMFRqT1lhT2dlV3JYcTI5MnZVTUVNZk1wSXMyY9IBzwFBVV95cUxOckhHTzBrTUpGRnJYMk51eHdYQW52UUY3YmRVWnljMDRVTndyNk5MRzZQV1QyWWZuVTFKbk1HY3FoYy1tQXZvS05kT2w1QzFtbFpoMlYzU3B0aEZHVV9yWThlT1hMS1d2OFZ2Z25ncFFRSjJ5RXhkWXN1UkdaZUMwbkhFMFd6ZUljY3B1Q3FPTHhkd2V4TGJLMElZZmFVYTZTeWh5Y0dDNHhmMlpTc3JwOHlvUm4zZzFjOW5QdlFBb1NtaUl4LV9VazZXbkhhN0U?oc=5",
+  "tags": [
+   "Equity"
+  ],
+  "query": "India CPI inflation"
+ },
+ {
+  "time": "2026-12-31T11:00+05:30",
+  "title": "India's RBI likely tapped $5 billion of FX swaps to ease cash crunch and hedging costs, bankers say",
+  "source": "bfsi.economictimes.indiatimes.com",
+  "link": "https://news.google.com/rss/articles/CBMi7gFBVV95cUxOMW5rVlJ1RVhRSTVMVExnblBNLUEwX01YVkZSajYtNGlCc0tVSXE0TlhhR2puNERhX3ZTMjBXTWdIZDB1VXBOWi1yWHRCYktCR2ppYTVVVEdMclM4bzRvZ1ROSkNwUFZ1LWt1bWJNV3A4ZXZJcVM4UUlnMkY1RWlmTmJSNUhNQXliTU9rMFo3TzE1SmxkTkFvUHlmaGwzWUNnSkNSald0cTZ3dzFzVXAwQnoxVlFyc2dENVdwZlFWUmJmUWQzWUdLZmpSNXAyWmRnM2RlVnlvRVp6cmIyZmtkMFBMNzVIWTVrTWNPcEZB?oc=5",
+  "tags": [
+   "RBI",
+   "Liquidity"
+  ],
+  "query": "RBI liquidity banking system"
+ },
+ {
   "time": "2026-12-31T10:43+05:30",
   "title": "From Liquidity to Leverage: How 2026 changed the risk-return equation for Indian bonds",
   "source": "The Economic Times",
@@ -349,6 +370,16 @@
    "Inflation"
   ],
   "query": "India CPI inflation"
+ },
+ {
+  "time": "2026-12-30T17:05+05:30",
+  "title": "Invesco India Financial Services Debt Fund - Regular Plan - Monthly IDCW Payout",
+  "source": "Alice Blue",
+  "link": "https://news.google.com/rss/articles/CBMixgFBVV95cUxNNGFmbHpEeHk0ZXNIV0xuWUZXaW1LdVY0bFU3dmpRS0tzbHJjc0FKalFDclhmS19tNTVqcEpiVDZJb1l1RDU4Skp5WHh2OHRwNldZTElWNXZ4SVFqejVkcWFaLUQ0VkZMWktSS1lMVkxPcXZyUTRrSDgwRnlZVVBGMzhHRUFwTEZTa1pEX2lHYmQ4M0Nub1VQSjNVRWtFRFlPSjY5cjJXNnQ5YzhFRDlySFRVRnZRSEQzS1hkUndIenlHR2Z5S2c?oc=5",
+  "tags": [
+   "AMC / fund"
+  ],
+  "query": "debt mutual fund India"
  },
  {
   "time": "2026-12-30T16:51+05:30",
