@@ -582,6 +582,9 @@ def market_rows(m, today):
         ago = m.get(key + "_m", {}).get(e)
         if ago is not None:  # the level a month ago, from the change the source publishes
             row["month_ago"] = round(obs[e] - float(ago), 3)
+            then = [x for x in ds if x <= month_back(e)]
+            if then and (month_back(e) - then[-1]).days <= 5:  # our own reading, the one its graph starts from
+                row["month_ago"] = obs[then[-1]]
         if key == "treps" and m.get("repo"):
             row["repo"] = steps(m["repo"], dt.date.fromisoformat(row["month"][0][0]), e)
         got = m.get(key + "_d", {}).get(e)
@@ -595,6 +598,12 @@ def market_rows(m, today):
                 row["changes"]["1D"]["was"] = obs[s]  # the page shows the move in rupees or dollars too
     out.insert(1 + [r["key"] for r in out].index("te_y10"), curve_row(m, {r["key"]: r for r in out}))
     return out
+
+
+def month_back(d):
+    """The same day a month earlier, or that month's last day."""
+    y, mo = (d.year, d.month - 1) if d.month > 1 else (d.year - 1, 12)
+    return min(dt.date(y, mo, 1) + D(days=d.day - 1), dt.date(d.year, d.month, 1) - D(days=1))
 
 
 def steps(series, start, end):

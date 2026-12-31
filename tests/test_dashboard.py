@@ -229,6 +229,14 @@ class Market(unittest.TestCase):
         self.assertNotIn("month_ago", r["treps"])
         self.assertTrue(DB.market_rows(m, d + DAY * 9)[0]["stale"])
 
+    def test_month_ago_uses_our_reading(self):
+        d = dt.date(2026, 12, 30)
+        m = {"te_y2": {d - DAY * 33: 6.91, d - DAY * 30: 6.9, d: 6.84}, "te_y2_m": {d: -0.09}}
+        r = {x["key"]: x for x in DB.market_rows(m, d)}
+        self.assertEqual(r["te_y2"]["month_ago"], 6.9)  # not the 6.93 the published change gives
+        self.assertEqual([DB.month_back(x) for x in (dt.date(2027, 3, 31), dt.date(2027, 1, 15), dt.date(2026, 12, 31))],
+                         [dt.date(2027, 2, 28), dt.date(2026, 12, 15), dt.date(2026, 11, 30)])
+
     def test_repo_rate_steps(self):
         d = dt.date(2026, 12, 4)
         s = {d - DAY * 30: 5.5, d: "6.0", d + DAY: 6.0, d + DAY * 9: 6.25}
