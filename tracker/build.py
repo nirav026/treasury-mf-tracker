@@ -33,6 +33,7 @@ import v3  # noqa: E402
 import dashboard  # noqa: E402
 import indices  # noqa: E402
 import funds as fundpages  # noqa: E402
+import record  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA, SITE = ROOT / "data", ROOT / "site"
@@ -914,6 +915,7 @@ def main():
     ap.add_argument("--plain", action="store_true", help="also write unencrypted site/data.json (local testing only)")
     ap.add_argument("--no-fetch", action="store_true", help="skip downloads; analyse stored data only")
     ap.add_argument("--sample", action="store_true", help="previews only: use holdings.preview.json if there is one, else the fictional holdings.example.json")
+    ap.add_argument("--record", action="store_true", help="add to the daily record (the published site only)")
     args = ap.parse_args()
 
     raw = "" if args.sample else os.environ.get("HOLDINGS_JSON", "").strip()
@@ -966,6 +968,14 @@ def main():
     peers = lambda c: [p for p in peers_of(store, c) if p != c] if c in store.schemes else []  # noqa: E731
     dash = dashboard.build(store, ledgers, all_holdings, m, alerts, peers, today_ist(), meta.get("source_ok"))
     pages = fundpages.build(store, fundpages.load_history(store, DATA), ledgers, all_holdings, m, funds, peers, today_ist(), dash)
+    recorded = None
+    if args.record and not sample and any(l.txs for l in ledgers.values()):
+        try:  # a problem here must not stop the site; the workflow's last step reports it
+            print(f"Daily record: {record.add(all_holdings.get('record_key'), dash, pages, ledgers, today_ist())} added")
+            recorded = True
+        except record.RecordError as e:
+            S.warn(f"Daily record not saved: {e}")
+            recorded = False
     # Only what the two pages read. The peer explorer, market, risk, news and alert results are still worked out above.
     payload = {
         "dashboard": dash, "fund_pages": pages,
@@ -982,7 +992,7 @@ def main():
     elif not args.plain:
         sys.exit("site/accounts.json has no accounts; refusing to publish unencrypted data.")
     (SITE / "status.json").write_text(json.dumps({"generated": payload["generated"], "asof": payload["asof"],
-                                                  "warnings": len(S.WARNINGS)}), encoding="utf-8")
+                                                  "warnings": len(S.WARNINGS), "recorded": recorded}), encoding="utf-8")
     print(f"Built for {asof}: {len(funds)} funds, {len(alerts)} alerts, {len(S.WARNINGS)} warnings")
 
 

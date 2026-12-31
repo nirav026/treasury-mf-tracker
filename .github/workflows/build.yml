@@ -50,7 +50,7 @@ jobs:
         env:
           # Holdings live only in this secret. If it is empty, the pages show no investments.
           HOLDINGS_JSON: ${{ secrets.HOLDINGS_JSON }}
-        run: python tracker/build.py
+        run: python tracker/build.py --record
 
       - name: Save history
         run: |
@@ -72,3 +72,9 @@ jobs:
         run: sleep 45
       - if: steps.deploy.outcome == 'failure'
         uses: actions/deploy-pages@v4
+      # Last, so the site is live whatever happens here. A failure shows as a failed run.
+      - name: Check the daily record
+        if: always()
+        env:
+          HOLDINGS_JSON: ${{ secrets.HOLDINGS_JSON }}
+        run: python tracker/record.py --check
