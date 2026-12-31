@@ -110,7 +110,7 @@ const Dash = {
     const P = d.periods[H], closed = P && Math.abs(P.closed_gain) >= 1 ? P.closed_gain : 0;
     return `<table class="ft"><thead><tr><th scope="col">Fund</th><th scope="col">Value</th><th scope="col">Gain / loss</th><th scope="col">Return</th></tr></thead><tbody>
       ${d.funds.map((f, i) => { const x = f.periods[H];
-        return `<tr data-code="${f.code}"><td><a class="n" href="#funds/${f.code}">${esc(f.name)}</a>${(f.flags || []).length ? `<button type="button" class="flag ${f.flags.some(g => g.level === "red") ? "red" : ""}" data-f="${i}" aria-label="Note on ${esc(f.name)}: ${esc(f.flags.map(g => g.text).join(". "))}">*</button>` : ""}${x && x.partial ? `<small>since ${fmtDate(x.from, false)}</small>` : ""}</td><td>${rsS(f.value)}</td>
+        return `<tr data-code="${f.code}"><td><a class="n" href="#funds/${f.code}">${esc(f.name)}</a>${(f.flags || []).length ? `<button type="button" class="flag ${f.flags.some(g => g.level === "red") ? "red" : ""}" data-f="${i}" aria-label="Note on ${esc(f.name)}: ${esc(f.flags.map(g => g.text).join(". "))}">*</button>` : ""}${x && x.partial ? `<small>since ${fmtDate(x.from)}</small>` : ""}</td><td>${rsS(f.value)}</td>
           <td>${x ? `<span class="${this.tone(x.gain)}">${this.short(x.gain)}</span>` : '<span class="mut">N/A</span>'}</td><td>${x ? `<span class="${this.tone(x.gain)}">${this.ret(x.ret)}</span>` : '<span class="mut">N/A</span>'}</td></tr>`; }).join("")}
       ${closed ? `<tr><td class="mut">Redeemed funds</td><td class="mut">₹0</td><td><span class="${this.tone(closed)}">${this.short(closed)}</span></td><td></td></tr>` : ""}</tbody></table>`;
   },
