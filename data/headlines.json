@@ -1,5 +1,17 @@
 [
  {
+  "time": "2027-01-01T00:22+05:30",
+  "title": "Market outlook 2027: Can cheaper oil, easing yields revive Indian equities?",
+  "source": "Business Standard",
+  "link": "https://news.google.com/rss/articles/CBMi1gFBVV95cUxOMWRYOGZzd0o1NW9hNzlYc0R1bWowMHI5alRicUJTRzJfeUdrcVRnQjBOV3NJS2k3VVlZSG1RcXF1ZXotQXdaSDE2aDhseURuNHVXSWNnbldYRjFWbkFUQThPMWFJc2t6YldCM2dPS2RjMVZpMjAzcXVxdVRjZG9NbFlxejc0Rk95eG92MHJoZ0phMnFmODJ2S3FDRV9lZ0c1ZHB6SjU0MHNYUHlIUzZtSVNCM0VENlUxSVQyMTd6RnFNcXpMM3Z4dV9McUJOLUpfTmFIM3Rn0gHbAUFVX3lxTE1VZC1CZEhfRjRHQjY5NW5NUjcwM0hzTzR5bjhtc2UzZktOaC1KYTBocWVIaUdUNC1FRG9PQzFpeG9lWTVmNnZVSmo1cVVPdV9fZWpZZGFJeV9fUmNmVFpORVh4VnY3Y1ZuTzFSUHBLbUVpUXZ3SmNfTVozTmJhMGw0d1BvaGFLb3NiWHBqa2hUTWVkMl9UZ2R6elNLVmZ1b3RwbDRmbXY0Mkx1UHQ0c09UMTU0dEpNTXlFQ0JmQVlqdVgxdV9JZE1XVmVkaFNXZmRDN01yNWJob0xGSQ?oc=5",
+  "tags": [
+   "Rates",
+   "Equity",
+   "Global"
+  ],
+  "query": "India bond yields"
+ },
+ {
   "time": "2026-12-31T22:26+05:30",
   "title": "Small savings rates unchanged for January-March quarter despite rising bond yields",
   "source": "Livemint",
@@ -71,6 +83,16 @@
    "Rates"
   ],
   "query": "India bond yields"
+ },
+ {
+  "time": "2026-12-31T19:27+05:30",
+  "title": "Bank lending and fixed deposit rates rise in November as borrowing costs increase: RBI",
+  "source": "The Tribune",
+  "link": "https://news.google.com/rss/articles/CBMiyAFBVV95cUxOTjVHMVdUZ3JaZXdqVmh3TDNnQktOdXAzUDEyUkxnZG1kSEtzNm9jYnFNaHhXVFF2T05WQVNtaFlTNlBHN1Y4V1JIaTdmSXJxclMwYkJrTDB5bjdwbDFXeWl5aElPSk91dmFoZzhnNXRWYldxMHh2WnNKZ1JoV3E3YmVQTG8zVlkzTGxfWUE1TTZFYldiT01rS1VIelpsZGFiZ3Z4VUI4OTdFV2lxZDhsX1E0RWhaelpvdm84RWU3ZTU2OVgxNUNHSdIBzAFBVV95cUxPZktHSUE3akQtb3g2dHZ3anM2cThEWmZBYXN0dUJmSTAzYWR5M1FRVEQzb2NiQTg5aHdaNF9kdlpYZ0VpUXpjblBCN2paTTlkUU5TNEt6M0VaQS03VkxrQVdRV3V6MjFhQzZzdVBoakNHV19yNnh0Tm1XSmhldkFxd2liMlg0SHJSY0p2SFpILWdfWjlMVHdsR3lQM1YtaDB6NHRzMXVESU5MaU8zdTd1SllGc1pPQUh3eUxZX1BiVjJoSmdPa0haZk5TdHY?oc=5",
+  "tags": [
+   "RBI"
+  ],
+  "query": "RBI repo rate"
  },
  {
   "time": "2026-12-31T19:17+05:30",
