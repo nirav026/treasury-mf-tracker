@@ -313,6 +313,8 @@ code,name,plan,option,cat,direct,amc
 147837,JM Overnight Fund,Direct Plan,Growth Option,Debt Scheme - Overnight Fund,1,JM Financial Mutual Fund
 147878,Invesco India Overnight Fund,Regular Plan,Growth,Debt Scheme - Overnight Fund,0,Invesco Mutual Fund
 147883,Invesco India Overnight Fund,Direct Plan,Growth,Debt Scheme - Overnight Fund,1,Invesco Mutual Fund
+147907,HSBC Ultra Short Term Fund,Regular Plan,Growth,Debt Scheme - Ultra Short Duration Fund,0,HSBC Mutual Fund
+147908,HSBC Ultra Short Term Fund,Direct Plan,Growth,Debt Scheme - Ultra Short Duration Fund,1,HSBC Mutual Fund
 147936,BANK OF INDIA OVERNIGHT FUND,Regular Plan,Growth,Debt Scheme - Overnight Fund,0,Bank of India Mutual Fund
 147951,BANK OF INDIA OVERNIGHT FUND,Direct Plan,Growth,Debt Scheme - Overnight Fund,1,Bank of India Mutual Fund
 148159,PGIM India Money Market Fund,Regular Plan,Regular Growth,Debt Scheme - Money Market Fund,0,PGIM India Mutual Fund
@@ -374,6 +376,8 @@ code,name,plan,option,cat,direct,amc
 150632,Samco Overnight Fund,Regular Plan,Growth,Debt Scheme - Overnight Fund,0,Samco Mutual Fund
 151048,HSBC Money Market Fund,Regular Plan,Growth,Debt Scheme - Money Market Fund,0,HSBC Mutual Fund
 151054,HSBC Money Market Fund,Direct Plan,Growth,Debt Scheme - Money Market Fund,1,HSBC Mutual Fund
+151065,HSBC Short Term Fund,Regular Plan,Growth,Debt Scheme - Short Duration Fund,0,HSBC Mutual Fund
+151067,HSBC Short Term Fund,Direct Plan,Growth,Debt Scheme - Short Duration Fund,1,HSBC Mutual Fund
 151104,HSBC Banking and PSU Debt Fund,Regular Plan,Growth,Debt Scheme - Banking and PSU Fund,0,HSBC Mutual Fund
 151107,HSBC Banking and PSU Debt Fund,Direct Plan,Growth,Debt Scheme - Banking and PSU Fund,1,HSBC Mutual Fund
 151134,HSBC Arbitrage Fund,Regular Plan,Growth,Hybrid Scheme - Arbitrage Fund,0,HSBC Mutual Fund
