@@ -1,5 +1,5 @@
 /* Market helper: a Cloudflare Worker that reads USD/INR, Brent and TREPS when
-   someone presses reload on the dashboard, and starts the nightly build on time.
+   someone presses reload on the dashboard, and starts the build every 4 hours.
    It handles no portfolio data. Its one key, GITHUB_KEY, is a Worker secret that
    can only start this repository's workflows. Same sources and rules as tracker/sources.py. G-Sec yields
    are not here: TradingEconomics turns away automated requests from Workers.
@@ -35,18 +35,21 @@ export function yahoo(body, future) {
 }
 
 export function treps(page) {
-  const t = text(page), m = t.slice(t.indexOf("A. Overnight Segment")).match(/Triparty Repo ([\d,]+\.\d+) (\d+\.\d+)/);
+  const t = text(page), m = t.slice(Math.max(0, t.indexOf("Overnight Segment"))).match(/Triparty Repo[^\w]+([\d,]+\.\d+)\s+(\d+\.\d+)/);
   return m ? +m[2] : null;
 }
 
+const MONTHS = "january february march april may june july august september october november december".split(" ");
+/* {date: address} of the money market releases on RBI's press release page. */
+export function releases(page) {
+  const days = {};
+  for (const [, path, mon, d, y] of page.matchAll(/href="(\/press-releases\/money-market-operations-(?:as-on-|as-)?([a-z]+)-(\d{1,2})-(\d{4})-\d+)"/g))
+    if (MONTHS.includes(mon)) days[iso(Date.UTC(+y, MONTHS.indexOf(mon), +d))] = "https://www.rbi.org.in" + path;
+  return days;
+}
+
 async function rbi() {
-  const rss = await get("https://www.rbi.org.in/pressreleases_rss.xml"), days = {};
-  for (const [, item] of rss.matchAll(/<item>([\s\S]*?)<\/item>/g)) {
-    const title = (item.match(/<title>([\s\S]*?)<\/title>/) || [])[1] || "", m = title.replace(/<!\[CDATA\[|\]\]>/g, "").trim().match(/^Money Market Operations as on (.+)$/);
-    const link = (item.match(/<link>([\s\S]*?)<\/link>/) || [])[1];
-    if (m && link && /^https?:\/\/(www\.)?rbi\.org\.in\//i.test(link.trim())) days[iso(Date.parse(m[1] + " UTC"))] = link.trim();
-  }
-  const d = Object.keys(days).sort().at(-1);
+  const days = releases(await get("https://www.rbi.org.in/press-releases")), d = Object.keys(days).sort().at(-1);
   if (!d) return null;
   const value = treps(await get(days[d]));
   return value == null ? null : { value, date: d };  // the page works out the change from the reading it holds
@@ -72,7 +75,7 @@ export default {
     if (!out.failed.length) ctx.waitUntil(caches.default.put(key, new Response(body, { headers: { "Cache-Control": `max-age=${KEEP}` } })));
     return new Response(body, { headers: h });
   },
-  /* Cron trigger "15 18 * * *" (23:45 IST). GitHub's own schedule often starts hours late. */
+  /* Cron trigger "15 2-22/4 * * *": every 4 hours, 23:45 IST among them. GitHub's own schedule often starts hours late. */
   async scheduled(event, env) {
     let why = "";
     for (let i = 0; i < 3; i++) {
@@ -82,10 +85,10 @@ export default {
           method: "POST", body: '{"ref":"main"}', signal: AbortSignal.timeout(10000),
           headers: { Authorization: `Bearer ${env.GITHUB_KEY}`, Accept: "application/vnd.github+json", "User-Agent": "market-figures" },
         });
-        if (r.ok) return console.log("nightly update started");
+        if (r.ok) return console.log("update started");
         why = `GitHub answered ${r.status}`;
       } catch (e) { why = e.message; }
     }
-    throw new Error(`nightly update not started: ${why}`);
+    throw new Error(`update not started: ${why}`);
   },
 };

@@ -295,6 +295,22 @@ def save_market(m):
             w.writerow([d.isoformat(), s, v])
 
 
+def settle(m, key, r):
+    """TradingEconomics finishes a day's yield after midnight, when our last
+    reading of it is already saved. The next day's reading and its published
+    change give the final figure. A change still carried over from the day
+    before is ignored; a later run has the new one."""
+    past = [d for d in m.get(key, {}) if d < r["date"] and (r["date"] - d).days <= 5]
+    if not past:
+        return
+    p = max(past)
+    final, old = round(r["value"] - r["d"], 3), m.get(key + "_d", {}).get(p)
+    if (old is None or float(old) != r["d"]) and abs(float(m[key][p]) - final) > 0.01:
+        if old is not None:  # that day's own change moves by as much
+            m[key + "_d"][p] = round(float(old) + final - float(m[key][p]), 3)
+        m[key][p] = final
+
+
 def collect_market(m, ok=lambda name: None):
     """ok(name) is called for each source that returned data in this run."""
     today = today_ist()
@@ -304,6 +320,7 @@ def collect_market(m, ok=lambda name: None):
         put("y10", y["date"], round(y["value"], 4)); ok("cnbc")
     te = S.gsec_yields(today)
     for k, r in te.items():
+        settle(m, k, r)
         put(k, r["date"], r["value"])
         for c in "dmy":  # changes as published: day, month, year
             put(f"{k}_{c}", r["date"], r[c])

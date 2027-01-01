@@ -127,7 +127,7 @@ Pages other than Funds compare each fund with its **category median**.
 
 ## Schedule
 
-Runs every night at 23:45 IST (after AMFI's NAVs) and again at 10:30 IST (after RBI's TREPS release). On weekdays it also runs at 09:07, 12:07, 15:07 and 18:07 IST for yields, USD/INR and Brent. GitHub can start a run late when it is busy.
+Runs every 4 hours: 03:45, 07:45, 11:45 (after RBI's TREPS release), 15:45, 19:45 and 23:45 IST (after AMFI's NAVs). The Worker in `helper/` starts the runs on time; GitHub's own schedule, often hours late, is the backup.
 The reload icon next to "Last updated" fetches the latest published data. It does not start a collection run: that would need a GitHub token in the page.
 Run it by hand from the Actions tab (**Build tracker → Run workflow**).
 

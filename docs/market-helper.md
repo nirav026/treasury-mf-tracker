@@ -16,11 +16,12 @@ answers only the addresses in `SITES`. An answer is reused for 60 seconds.
 3. Put the Worker's address in the holdings file as `"market_helper"` and set the `HOLDINGS_JSON` secret again.
    It is published only inside the encrypted data.
 
-## Starting the nightly build on time
+## Starting the builds on time
 
-GitHub's own schedule often starts hours late, so the Worker also starts the build at 23:45 IST. The GitHub schedule stays as a backup.
+GitHub's own schedule often starts hours late, so the Worker starts the build every 4 hours: 03:45, 07:45, 11:45,
+15:45, 19:45 and 23:45 IST. The GitHub schedule is a backup and does nothing if the site was updated in the past 2 hours.
 
-1. Worker > Settings > Trigger events: add the cron `15 18 * * *` (UTC).
+1. Worker > Settings > Trigger events: add the cron `15 2-22/4 * * *` (UTC).
 2. On GitHub, create a fine-grained token for this repository only, with Actions: Read and write and nothing else.
 3. Worker > Settings > Runtime variables and secrets: add it as a **Secret** named `GITHUB_KEY`. Never put it in a file.
 

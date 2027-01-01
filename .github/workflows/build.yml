@@ -2,13 +2,10 @@ name: Build tracker
 
 on:
   schedule:
-    # Times are UTC. 23:45 IST every night: after AMFI publishes the day's NAVs (by ~23:00 IST).
-    # GitHub often starts scheduled runs hours late, so the Worker in helper/ starts this one on time; this is the backup.
-    - cron: "15 18 * * *"
-    # 10:30 IST: picks up RBI's money market release (TREPS) and any late NAVs.
-    - cron: "0 5 * * *"
-    # Weekdays at 09:07, 12:07, 15:07 and 18:07 IST: the day's G-sec yields, USD/INR and Brent.
-    - cron: "37 3,6,9,12 * * 1-5"
+    # Every 4 hours: 03:45, 07:45, 11:45, 15:45, 19:45 and 23:45 IST (times here are UTC).
+    # The last is after AMFI publishes the day's NAVs; 11:45 is after RBI's money market release (TREPS).
+    # GitHub often starts scheduled runs hours late, so the Worker in helper/ starts them on time; this is the backup.
+    - cron: "15 2-22/4 * * *"
   workflow_dispatch:
   push:
     branches: [main]
@@ -24,7 +21,26 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # A late backup run does nothing if the site was updated in the past 2 hours.
+  due:
+    runs-on: ubuntu-latest
+    permissions: {}
+    outputs:
+      go: ${{ steps.age.outputs.go }}
+    steps:
+      - id: age
+        run: |
+          go=true
+          if [ "${{ github.event_name }}" = schedule ]; then
+            at=$(curl -sfm 20 "https://nirav026.github.io/treasury-mf-tracker/status.json?t=$(date +%s)" | jq -r .generated) || at=
+            at=$(date -d "$at" +%s 2>/dev/null) || at=0
+            [ $(( $(date +%s) - at )) -ge 7200 ] || go=false
+          fi
+          echo "go=$go" | tee -a "$GITHUB_OUTPUT"
+
   build:
+    needs: due
+    if: needs.due.outputs.go == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     environment:

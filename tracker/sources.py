@@ -269,9 +269,9 @@ def fbil_tbills():
 
 # ------------------------------------------------------------- RBI TREPS
 def _overnight_rates(t: str) -> dict:
-    seg = t[t.find("A. Overnight Segment"):]
-    call = re.search(r"Call Money ([\d,]+\.\d+) (\d+\.\d+)", seg)
-    treps = re.search(r"Triparty Repo ([\d,]+\.\d+) (\d+\.\d+)", seg)
+    seg = t[max(0, t.find("Overnight Segment")):]
+    call = re.search(r"Call Money\W+([\d,]+\.\d+)\s+(\d+\.\d+)", seg)
+    treps = re.search(r"Triparty Repo\W+([\d,]+\.\d+)\s+(\d+\.\d+)", seg)
     if not treps:
         return {}
     out = {"treps": float(treps.group(2))}
@@ -281,7 +281,8 @@ def _overnight_rates(t: str) -> dict:
 
 
 def rbi_money_market_archive(first: int, last: int, workers: int = 4):
-    """Older daily releases, read by RBI press release number (backfill only)."""
+    """Older daily releases, read by RBI press release number (backfill only).
+    These addresses stopped working when RBI replaced its site on 1 Jan 2027."""
     def one(n):
         try:
             t = text_of(get(f"https://www.rbi.org.in/Scripts/BS_PressReleaseDisplay.aspx?prid={n}", timeout=30, tries=2))
@@ -293,36 +294,49 @@ def rbi_money_market_archive(first: int, last: int, workers: int = 4):
         return {d: r for d, r in filter(None, ex.map(one, range(first, last + 1))) if r}
 
 
+RBI_LIST = "https://www.rbi.org.in/press-releases"
+MONTHS = ("january february march april may june july august september october november december").split()
+
+
+def parse_rbi_list(page: str) -> dict:
+    """{date: address} of the 'Money Market Operations' releases on RBI's press
+    release page (the site RBI opened on 1 Jan 2027; its old feed is gone)."""
+    out = {}
+    for path, mon, d, y in re.findall(r'href="(/press-releases/money-market-operations-(?:as-on-|as-)?([a-z]+)-(\d{1,2})-(\d{4})-\d+)"', page):
+        if mon in MONTHS:
+            out[dt.date(int(y), MONTHS.index(mon) + 1, int(d))] = "https://www.rbi.org.in" + path
+    return out
+
+
 def rbi_money_market():
     """Overnight TREPS and call money weighted average rates from RBI's
-    daily 'Money Market Operations' press releases (via the RSS feed)."""
+    daily 'Money Market Operations' press releases."""
     out = {}
     try:
-        rss = get("https://www.rbi.org.in/pressreleases_rss.xml").decode("utf-8", "ignore")
+        days = parse_rbi_list(get(RBI_LIST).decode("utf-8", "ignore"))
+        if not days:
+            raise ValueError("no money market release on the page")
     except Exception as e:  # noqa: BLE001
-        warn(f"RBI press release feed failed: {e}")
+        warn(f"RBI press release list failed: {e}")
         return out
-    for item in re.findall(r"<item>(.*?)</item>", rss, re.S):
-        title = re.sub(r"<!\[CDATA\[|\]\]>", "", re.search(r"<title>(.*?)</title>", item, re.S).group(1)).strip()
-        m = re.match(r"Money Market Operations as on (.+)$", title)
-        if not m:
-            continue
+    for d in sorted(days)[-5:]:
         try:
-            d = dt.datetime.strptime(m.group(1).strip(), "%B %d, %Y").date()
-            link = re.search(r"<link>(.*?)</link>", item, re.S).group(1).strip()
-            rates = _overnight_rates(text_of(get(link)))
-            if rates:
-                out[d] = rates
+            rates = _overnight_rates(text_of(get(days[d])))
+            if not rates:
+                raise ValueError("no overnight rate found")
+            out[d] = rates
         except Exception as e:  # noqa: BLE001
-            warn(f"RBI money market release '{title}' failed: {e}")
+            warn(f"RBI money market release of {d} failed: {e}")
     return out
 
 
 def rbi_policy_rates():
     try:
         t = text_of(get("https://www.rbi.org.in/"))
-        m = re.search(r"Policy Repo Rate\s*:\s*(\d+\.\d+)%", t)
-        return float(m.group(1)) if m else None
+        m = re.search(r"Policy Repo Rate\s*:?\s*(\d+\.\d+)\s*%", t)
+        if not m:
+            raise ValueError("not found on RBI's home page")
+        return float(m.group(1))
     except Exception as e:  # noqa: BLE001
         warn(f"RBI repo rate failed: {e}")
         return None

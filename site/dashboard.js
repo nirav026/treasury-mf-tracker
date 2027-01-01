@@ -140,6 +140,21 @@ const Dash = {
     if (got.length) d.live = { at: L.at, names: got };
     return got;
   },
+  /* Live prices when the page is opened, without pressing Reload. Only the market cards are redrawn. */
+  async opened(app) {
+    const D = app.D;
+    try {
+      const L = await this.live(D.helper);
+      if (app.D !== D || !this.merge(D.dashboard, L).length) return;  // reloaded meanwhile
+      const draw = () => {
+        const box = document.querySelector(".mkt");
+        if (app.D !== D || !box) return;  // drawn with the new prices when the Dashboard is next shown
+        if (box.querySelector(".mpop") || box.contains(document.activeElement)) return setTimeout(draw, 2000);  // a graph is open
+        box.querySelector(".cards").outerHTML = this.market(D.dashboard); this.bindCards(box, D.dashboard);
+      };
+      draw();
+    } catch { /* the saved figures stay; Reload says so if it fails too */ }
+  },
   level(r, v) { return r.kind === "gap" ? (Math.round(v) < 0 ? "−" : "") + Math.abs(Math.round(v)) + " bps" : r.kind === "rate" ? v.toFixed(2) + "%" : (r.kind === "inr" ? "₹" : "$") + v.toFixed(2); },
   /* One day's move: bps for rates; rupees or dollars, then %, for prices. */
   move(r, c) {

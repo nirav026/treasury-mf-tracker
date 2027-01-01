@@ -165,6 +165,7 @@ const App = {
     this.D = D;
     this.route();
     this.shell(); this.show(this.state.tab);
+    if (D.helper) Dash.opened(this);
     let t; addEventListener("resize", () => { clearTimeout(t); t = setTimeout(() => this.show(this.state.tab), 150); });
     addEventListener("hashchange", () => { const was = this.state.tab, code = this.state.code; this.route(); this.show(this.state.tab); if (was !== this.state.tab || (code !== this.state.code && !this.keep)) scrollTo(0, 0); this.keep = false; });
   },

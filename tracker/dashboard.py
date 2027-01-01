@@ -579,12 +579,9 @@ def market_rows(m, today):
         ds = sorted(obs); e = ds[-1]
         row.update(value=obs[e], date=e.isoformat(), stale=(today - e).days > STALE_MARKET_DAYS)
         row["month"] = [[x.isoformat(), obs[x]] for x in ds if (e - x).days <= 40]  # for the card's graph
-        ago = m.get(key + "_m", {}).get(e)
-        if ago is not None:  # the level a month ago, from the change the source publishes
-            row["month_ago"] = round(obs[e] - float(ago), 3)
-            then = [x for x in ds if x <= month_back(e)]
-            if then and (month_back(e) - then[-1]).days <= 5:  # our own reading, the one its graph starts from
-                row["month_ago"] = obs[then[-1]]
+        ago = level_month_ago(m, key, obs, e)
+        if ago is not None:
+            row["month_ago"] = ago
         if key == "treps" and m.get("repo"):
             row["repo"] = steps(m["repo"], dt.date.fromisoformat(row["month"][0][0]), e)
         got = m.get(key + "_d", {}).get(e)
@@ -598,6 +595,16 @@ def market_rows(m, today):
                 row["changes"]["1D"]["was"] = obs[s]  # the page shows the move in rupees or dollars too
     out.insert(1 + [r["key"] for r in out].index("te_y10"), curve_row(m, {r["key"]: r for r in out}))
     return out
+
+
+def level_month_ago(m, key, obs, e):
+    """A G-Sec yield a month before e: our own reading, the one its graph starts
+    from, else worked out from the one-month change the source publishes."""
+    ago = m.get(key + "_m", {}).get(e)
+    if ago is None:
+        return None
+    then = max((d for d in obs if d <= month_back(e)), default=None)
+    return obs[then] if then and (month_back(e) - then).days <= 5 else round(obs[e] - float(ago), 3)
 
 
 def month_back(d):
@@ -622,15 +629,19 @@ def curve_row(m, rows):
     """How much more a 10-year G-Sec yields than a 2-year one, in bps, with
     the four yields now and a month ago for its graph."""
     row = {"key": "curve", "name": "10Y–2Y G-Sec gap", "kind": "gap", "source": "TradingEconomics", "value": None, "date": None, "changes": {"1D": None}}
-    a, b = rows["te_y2"], rows["te_y10"]
-    if a["value"] is None or b["value"] is None or a["date"] != b["date"]:
+    obs = {y: {d: float(v) for d, v in m.get(f"te_y{y}", {}).items()} for y in (2, 3, 5, 10)}
+    both = set(obs[2]) & set(obs[10])  # the source can publish one tenor hours before another
+    if not both:
         return row
-    e = dt.date.fromisoformat(b["date"])
-    row.update(value=round((b["value"] - a["value"]) * 100, 1), date=b["date"], stale=b["stale"])
+    e = max(both)
+    newest = max(dt.date.fromisoformat(rows[k]["date"]) for k in ("te_y2", "te_y10"))
+    if (newest - e).days > STALE_MARKET_DAYS:
+        return row
+    row.update(value=round((obs[10][e] - obs[2][e]) * 100, 1), date=e.isoformat(), stale=rows["te_y10"]["stale"])
     da, db = m.get("te_y2_d", {}).get(e), m.get("te_y10_d", {}).get(e)
     if da is not None and db is not None:
         row["changes"]["1D"] = {"chg": round((float(db) - float(da)) * 100, 1), "basis": "published"}
-    pts = [[y, r["value"], r["month_ago"]] for y, r in ((n, rows[f"te_y{n}"]) for n in (2, 3, 5, 10)) if r["date"] == b["date"] and "month_ago" in r]
+    pts = [[y, o[e], ago] for y, o in obs.items() if e in o and (ago := level_month_ago(m, f"te_y{y}", o, e)) is not None]
     if len(pts) == 4:
         row["curve"] = pts
     return row
