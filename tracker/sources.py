@@ -166,7 +166,7 @@ def gsec_10y():
 
 # ------------------------------------------- G-sec yields (TradingEconomics)
 TE_URL = "https://tradingeconomics.com/india/government-bond-yield"
-TE_TENORS = {"GIND2Y:IND": "te_y2", "GIND3Y:IND": "te_y3", "GIND5Y:IND": "te_y5", "GIND10YR:IND": "te_y10"}
+TE_TENORS = {"GIND1Y:IND": "te_y1", "GIND2Y:IND": "te_y2", "GIND3Y:IND": "te_y3", "GIND5Y:IND": "te_y5", "GIND10YR:IND": "te_y10"}
 
 
 def parse_te_yields(page: str, today: dt.date):
@@ -294,7 +294,8 @@ def rbi_money_market_archive(first: int, last: int, workers: int = 4):
         return {d: r for d, r in filter(None, ex.map(one, range(first, last + 1))) if r}
 
 
-RBI_LIST = "https://www.rbi.org.in/press-releases"
+# Searched by name: the plain list shows 10 releases, and the day's later ones push this one off it.
+RBI_LIST = "https://www.rbi.org.in/press-releases?q=money%20market%20operations"
 MONTHS = ("january february march april may june july august september october november december").split()
 
 
@@ -322,11 +323,12 @@ def rbi_money_market():
     for d in sorted(days)[-5:]:
         try:
             rates = _overnight_rates(text_of(get(days[d])))
-            if not rates:
-                raise ValueError("no overnight rate found")
-            out[d] = rates
+            if rates:  # weekend and holiday releases have none
+                out[d] = rates
         except Exception as e:  # noqa: BLE001
             warn(f"RBI money market release of {d} failed: {e}")
+    if not out:
+        warn("RBI money market releases have no overnight rate")
     return out
 
 

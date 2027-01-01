@@ -559,7 +559,8 @@ def status(pf, alerts, decisions):
 
 
 # ============================================================ market
-MARKET = (("treps", "Overnight TREPS", "rate", "RBI"), ("te_y2", "India 2Y G-Sec", "rate", "TradingEconomics"),
+MARKET = (("treps", "Overnight TREPS", "rate", "RBI"), ("te_y1", "India 52W T-Bill", "rate", "TradingEconomics"),
+          ("te_y2", "India 2Y G-Sec", "rate", "TradingEconomics"),
           ("te_y3", "India 3Y G-Sec", "rate", "TradingEconomics"), ("te_y5", "India 5Y G-Sec", "rate", "TradingEconomics"),
           ("te_y10", "India 10Y G-Sec", "rate", "TradingEconomics"), ("usdinr", "USD/INR", "inr", "Yahoo Finance"),
           ("brent", "Brent crude", "usd", "Yahoo Finance"))
@@ -593,7 +594,6 @@ def market_rows(m, today):
             row["changes"]["1D"] = {"chg": round(c, 1 if kind == "rate" else 2), "from": s.isoformat(), "basis": "readings"}
             if kind != "rate":
                 row["changes"]["1D"]["was"] = obs[s]  # the page shows the move in rupees or dollars too
-    out.insert(1 + [r["key"] for r in out].index("te_y10"), curve_row(m, {r["key"]: r for r in out}))
     return out
 
 
@@ -623,28 +623,6 @@ def steps(series, start, end):
         elif not out or v != out[-1][1]:
             out.append([d.isoformat(), v])
     return out
-
-
-def curve_row(m, rows):
-    """How much more a 10-year G-Sec yields than a 2-year one, in bps, with
-    the four yields now and a month ago for its graph."""
-    row = {"key": "curve", "name": "10Y–2Y G-Sec gap", "kind": "gap", "source": "TradingEconomics", "value": None, "date": None, "changes": {"1D": None}}
-    obs = {y: {d: float(v) for d, v in m.get(f"te_y{y}", {}).items()} for y in (2, 3, 5, 10)}
-    both = set(obs[2]) & set(obs[10])  # the source can publish one tenor hours before another
-    if not both:
-        return row
-    e = max(both)
-    newest = max(dt.date.fromisoformat(rows[k]["date"]) for k in ("te_y2", "te_y10"))
-    if (newest - e).days > STALE_MARKET_DAYS:
-        return row
-    row.update(value=round((obs[10][e] - obs[2][e]) * 100, 1), date=e.isoformat(), stale=rows["te_y10"]["stale"])
-    da, db = m.get("te_y2_d", {}).get(e), m.get("te_y10_d", {}).get(e)
-    if da is not None and db is not None:
-        row["changes"]["1D"] = {"chg": round((float(db) - float(da)) * 100, 1), "basis": "published"}
-    pts = [[y, o[e], ago] for y, o in obs.items() if e in o and (ago := level_month_ago(m, f"te_y{y}", o, e)) is not None]
-    if len(pts) == 4:
-        row["curve"] = pts
-    return row
 
 
 # ============================================================== build

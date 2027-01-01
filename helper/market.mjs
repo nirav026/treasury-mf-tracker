@@ -49,10 +49,12 @@ export function releases(page) {
 }
 
 async function rbi() {
-  const days = releases(await get("https://www.rbi.org.in/press-releases")), d = Object.keys(days).sort().at(-1);
-  if (!d) return null;
-  const value = treps(await get(days[d]));
-  return value == null ? null : { value, date: d };  // the page works out the change from the reading it holds
+  const days = releases(await get("https://www.rbi.org.in/press-releases?q=money%20market%20operations")), newest = Object.keys(days).sort().reverse();
+  for (const d of newest.slice(0, 4)) {  // weekend and holiday releases have no rate
+    const value = treps(await get(days[d]));
+    if (value != null) return { value, date: d };  // the page works out the change from the reading it holds
+  }
+  return null;
 }
 
 export async function collect(now = Date.now()) {

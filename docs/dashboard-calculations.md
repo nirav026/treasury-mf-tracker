@@ -63,14 +63,14 @@ Shown in the Fund performance section only. The badge beside the heading gives t
 | Indicator | Source | Change shown |
 |---|---|---|
 | Overnight TREPS | RBI daily release | bps, from stored readings |
-| 2Y, 3Y, 5Y, 10Y G-sec | TradingEconomics | bps, the day change as published there |
+| 52W T-bill; 2Y, 3Y, 5Y, 10Y G-sec | TradingEconomics | bps, the day change as published there |
 | USD/INR, Brent | Yahoo Finance | %, from stored readings |
 
 The change is from the reading before the latest one. If that is more than 5 days older, N/A is shown.
 Brent prices after 18:00 New York time belong to the next trading day.
 
 G-sec readings before 23 Dec 2026 were read once, on 31 Dec 2026, from the daily charts on TradingEconomics' own pages (from 16 Nov 2026).
-The yield curve's "a month ago" uses our saved reading, or the source's one-month change if there is none.
+The 52W T-bill readings up to 31 Dec 2026 were read the same way on 1 Jan 2027.
 
 ## Limits
 

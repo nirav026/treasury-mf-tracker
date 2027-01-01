@@ -6,10 +6,9 @@ import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "tracker"))
 import build as B  # noqa: E402
-import dashboard as DB  # noqa: E402
 import sources as S  # noqa: E402
 
-D30, D31, J1 = dt.date(2026, 12, 30), dt.date(2026, 12, 31), dt.date(2027, 1, 1)
+D31, J1 = dt.date(2026, 12, 31), dt.date(2027, 1, 1)
 
 
 class Sources(unittest.TestCase):
@@ -31,15 +30,6 @@ class Sources(unittest.TestCase):
         B.settle(m, "k", {"date": J1, "value": 6.97, "d": 0.197}); self.assertEqual((m["k"][D31], m["k_d"][D31]), (6.773, -0.068))
         B.settle(m, "k", {"date": J1, "value": 6.97, "d": 0.197}); self.assertEqual(m["k_d"][D31], -0.068)  # once only
         B.settle(m, "none", {"date": J1, "value": 6.97, "d": 0.197}); self.assertNotIn("none", m)
-
-    def test_gap_when_one_tenor_is_a_day_behind(self):
-        m = {f"te_y{y}": {D30: 6.0 + y / 10, D31: 6.1 + y / 10} for y in (2, 3, 5, 10)}
-        m |= {f"te_y{y}_d": {D31: 0.1} for y in (2, 10)} | {f"te_y{y}_m": {D31: 0.05} for y in (2, 3, 5, 10)}
-        m["te_y2"][J1] = 9.0
-        r = next(x for x in DB.market_rows(m, J1) if x["key"] == "curve")
-        self.assertEqual((r["date"], r["value"], r["changes"]["1D"]["chg"], len(r["curve"])), ("2026-12-31", 80.0, 0.0, 4))
-        m["te_y10"] = {D31 - dt.timedelta(days=9): 7.0}
-        self.assertIsNone(next(x for x in DB.market_rows(m, J1) if x["key"] == "curve")["value"])
 
 
 if __name__ == "__main__":

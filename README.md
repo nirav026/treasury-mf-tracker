@@ -66,7 +66,7 @@ V2 alerts: style drift, bottom-quartile scorecard, net yield below TREPS, bad-mo
 |---|---|---|
 | NAVs, categories, peers | AMFI daily NAV file and NAV history | Free, official |
 | 10-year G-sec yield | CNBC public quote feed | Unofficial; FBIL's free data runs about a week late |
-| 2, 3, 5 and 10-year G-sec yields (Dashboard) | TradingEconomics India bond page | Web page, no licensed feed; day and month changes as published there |
+| 52-week T-bill and 2, 3, 5 and 10-year G-sec yields (Dashboard) | TradingEconomics India bond page | Web page, no licensed feed; day and month changes as published there |
 | USD/INR, Brent crude | Yahoo Finance chart feed | Unofficial; same source as the USD/INR tracker |
 | T-bill rates | FBIL | Official; free site shows them a few days late |
 | TREPS, call money | RBI daily *Money Market Operations* release | Official |
